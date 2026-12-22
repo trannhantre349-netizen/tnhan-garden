@@ -323,6 +323,27 @@
       return true;
     }
 
+    duplicateNote(id) {
+      if (!this._admin) return null;
+      const source = this.getById(id);
+      if (!source) return null;
+
+      const now = Date.now();
+      const copy = {
+        ...JSON.parse(JSON.stringify(source)),
+        id: 'tip_' + now + '_' + Math.random().toString(36).substring(2, 7),
+        title: (source.title || '') + ' (bản sao)',
+        pinned: false,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      this.notes.unshift(copy);
+      this._saveToStorage(this.notes);
+      this._notify();
+      return copy;
+    }
+
     togglePin(id) {
       const note = this.getById(id);
       if (!note) return false;

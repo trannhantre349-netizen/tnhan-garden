@@ -244,17 +244,26 @@
     </div>
 
     <div class="dialog-body">
-      <!-- Xuất JSON -->
+      <!-- Xuất JSON / Markdown -->
       <div class="backup-card">
-        <h3 class="backup-title">1. Xuất tệp sao lưu (.json)</h3>
-        <p class="backup-desc">Tải về toàn bộ thẻ mẹo và ghi chú của bạn thành tệp tin JSON an toàn để lưu trữ dự phòng.</p>
+        <h3 class="backup-title">1. Xuất tệp sao lưu (.json / .md)</h3>
+        <p class="backup-desc">Tải về toàn bộ thẻ mẹo thành JSON an toàn, hoặc xuất Markdown gọn theo đúng bộ lọc đang xem. Có thể đặt mật khẩu để mã hóa file JSON (AES-GCM).</p>
+        <div class="form-group">
+          <label for="export-password" class="form-label">Mật khẩu mã hóa JSON (tùy chọn — để trống = JSON thường)</label>
+          <input type="password" id="export-password" class="form-control" autocomplete="off" placeholder="Để trống nếu không mã hóa...">
+        </div>
         <button type="button" id="btn-export-json" class="btn-primary">Tải tệp sao lưu JSON</button>
+        <button type="button" id="btn-export-md" class="btn-secondary backup-btn-gap">Xuất Markdown (.md) theo bộ lọc hiện tại</button>
       </div>
 
       <!-- Nhập JSON -->
       <div class="backup-card">
         <h3 class="backup-title">2. Nhập tệp sao lưu (.json)</h3>
-        <p class="backup-desc">Nạp dữ liệu từ tệp JSON đã sao lưu trước đó. Dữ liệu mới sẽ được cập nhật vào kho của bạn.</p>
+        <p class="backup-desc">Nạp dữ liệu từ tệp JSON đã sao lưu trước đó. Nếu file được mã hóa, nhập mật khẩu tương ứng bên dưới.</p>
+        <div class="form-group hidden" id="import-password-group">
+          <label for="import-password" class="form-label">Mật khẩu giải mã file</label>
+          <input type="password" id="import-password" class="form-control" autocomplete="off" placeholder="Nhập mật khẩu đã dùng khi xuất...">
+        </div>
         <input type="file" id="input-import-file" class="hidden-file-input" accept=".json">
         <button type="button" id="btn-trigger-import" class="btn-secondary">Chọn tệp sao lưu JSON...</button>
       </div>

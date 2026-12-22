@@ -7,6 +7,7 @@
   let activeSearchQuery = '';
   let activeTagFilter = '';
   let sortMode = 'newest';
+  let lastRenderedNotes = [];
 
   // Khởi tạo các phần tử DOM chính
   let categoryFilterListEl;
@@ -47,9 +48,13 @@
 
   // Backup Elements
   let btnExportJson;
+  let btnExportMd;
   let btnTriggerImport;
   let inputImportFile;
   let btnRestoreDefaults;
+  let exportPassword;
+  let importPassword;
+  let importPasswordGroup;
 
   // Confirm Dialog Elements
   let confirmDialogTitle;
@@ -290,6 +295,7 @@
     }
 
     notes = applyNoteSort(notes);
+    lastRenderedNotes = notes;
 
     // Cập nhật thanh trạng thái
     if (activeTagFilter) {
@@ -436,6 +442,22 @@
           openEditNoteModal(note);
         });
 
+        const duplicateBtn = document.createElement('button');
+        duplicateBtn.type = 'button';
+        duplicateBtn.className = 'btn-card-action';
+        duplicateBtn.textContent = 'Nhân bản';
+        duplicateBtn.title = 'Tạo bản sao của thẻ này';
+        duplicateBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const copy = window.GardenStore.duplicateNote(note.id);
+          if (copy) {
+            showToast('Đã tạo bản sao — đang mở để chỉnh sửa', 'success');
+            openEditNoteModal(copy);
+          } else {
+            showToast('Không thể nhân bản thẻ này', 'error');
+          }
+        });
+
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
         deleteBtn.className = 'btn-card-action btn-card-delete';
@@ -456,6 +478,7 @@
         });
 
         footerEl.appendChild(editBtn);
+        footerEl.appendChild(duplicateBtn);
         footerEl.appendChild(deleteBtn);
         card.appendChild(footerEl);
       }
@@ -661,26 +684,166 @@
   }
 
   /* ==========================================================================
-     Modal Sao lưu & Khôi phục
+     Modal Sao lưu & Khôi phục (JSON thường / mã hóa AES-GCM + Markdown)
      ========================================================================== */
-  function handleExportJson() {
+  function bytesToHex(buf) {
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function hexToBytes(hex) {
+    const clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '');
+    const arr = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < arr.length; i++) {
+      arr[i] = parseInt(clean.substr(i * 2, 2), 16);
+    }
+    return arr;
+  }
+
+  function bytesToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToBytes(b64) {
+    const binary = atob(String(b64 || ''));
+    const arr = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      arr[i] = binary.charCodeAt(i);
+    }
+    return arr;
+  }
+
+  async function deriveAesKey(password, saltBytes, usage) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error('Trình duyệt không hỗ trợ WebCrypto (cần HTTPS hoặc localhost).');
+    }
+    const enc = new TextEncoder();
+    const keyMaterial = await window.crypto.subtle.importKey(
+      'raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']
+    );
+    return window.crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      [usage]
+    );
+  }
+
+  async function encryptBackupPayload(jsonString, password) {
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveAesKey(password, salt, ['encrypt']);
+    const cipherBuf = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv }, key, new TextEncoder().encode(jsonString)
+    );
+    return {
+      app: 'tnhan-garden',
+      version: '1.1',
+      encrypted: true,
+      kdf: 'PBKDF2-SHA256',
+      iterations: 100000,
+      salt: bytesToHex(salt),
+      iv: bytesToHex(iv),
+      data: bytesToBase64(cipherBuf)
+    };
+  }
+
+  async function decryptBackupPayload(obj, password) {
     try {
-      const jsonStr = window.GardenStore.exportJSON();
-      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
+      const salt = hexToBytes(obj.salt);
+      const iv = hexToBytes(obj.iv);
+      const key = await deriveAesKey(password, salt, ['decrypt']);
+      const plainBuf = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv }, key, base64ToBytes(obj.data)
+      );
+      return new TextDecoder().decode(plainBuf);
+    } catch (err) {
+      throw new Error('Mật khẩu không đúng hoặc tệp sao lưu bị lỗi.');
+    }
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleExportJson() {
+    try {
+      const password = exportPassword && exportPassword.value ? exportPassword.value : '';
       const now = new Date();
       const dateStr = now.toISOString().slice(0, 10);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `tnhan-garden-backup-${dateStr}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Đã tải tệp sao lưu JSON về máy!', 'success');
+
+      let payload = window.GardenStore.exportJSON();
+      let filename = `tnhan-garden-backup-${dateStr}.json`;
+
+      if (password) {
+        const encrypted = await encryptBackupPayload(payload, password);
+        payload = JSON.stringify(encrypted, null, 2);
+        filename = `tnhan-garden-backup-${dateStr}.enc.json`;
+        showToast('Đã xuất tệp sao lưu JSON đã mã hóa!', 'success');
+      } else {
+        showToast('Đã tải tệp sao lưu JSON về máy!', 'success');
+      }
+
+      downloadBlob(payload, filename, 'application/json;charset=utf-8');
+      if (exportPassword) exportPassword.value = '';
     } catch (err) {
       showToast('Lỗi khi xuất tệp: ' + err.message, 'error');
     }
+  }
+
+  function handleExportMarkdown() {
+    const notes = lastRenderedNotes.length > 0
+      ? lastRenderedNotes
+      : window.GardenStore.getAll();
+
+    if (!notes.length) {
+      showToast('Không có thẻ nào để xuất Markdown', 'error');
+      return;
+    }
+
+    // Nhóm thẻ theo chủ đề theo thứ tự xuất hiện
+    const groups = new Map();
+    notes.forEach((n) => {
+      if (!groups.has(n.category)) groups.set(n.category, []);
+      groups.get(n.category).push(n);
+    });
+
+    const lines = ['# TNhan Garden - Kho mẹo', ''];
+    groups.forEach((list, cat) => {
+      lines.push(`## ${cat}`, '');
+      list.forEach((n) => {
+        lines.push(`### ${n.title}`, '');
+        if (n.content) {
+          lines.push(n.content, '');
+        }
+        if (n.code) {
+          lines.push('```', n.code, '```', '');
+        }
+        if (Array.isArray(n.tags) && n.tags.length > 0) {
+          lines.push(n.tags.map((t) => '#' + t).join(' '), '');
+        }
+      });
+    });
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadBlob(lines.join('\n'), `tnhan-garden-notes-${dateStr}.md`, 'text/markdown;charset=utf-8');
+    showToast(`Đã xuất ${notes.length} thẻ ra Markdown`, 'success');
   }
 
   function handleImportFileChange(e) {
@@ -688,10 +851,31 @@
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = function (event) {
+    reader.onload = async function (event) {
       try {
         const text = event.target.result;
-        const result = window.GardenStore.importJSON(text);
+        let parsedPreview;
+        try {
+          parsedPreview = JSON.parse(text);
+        } catch (parseErr) {
+          throw new Error('Cú pháp JSON không hợp lệ.');
+        }
+
+        let payloadText = text;
+        if (parsedPreview && parsedPreview.encrypted === true) {
+          const password = importPassword && importPassword.value ? importPassword.value : '';
+          if (!password) {
+            if (importPasswordGroup) importPasswordGroup.classList.remove('hidden');
+            throw new Error('Tệp sao lưu được mã hóa — vui lòng nhập mật khẩu rồi chọn lại tệp.');
+          }
+          payloadText = await decryptBackupPayload(parsedPreview, password);
+          if (importPasswordGroup) importPasswordGroup.classList.add('hidden');
+          if (importPassword) importPassword.value = '';
+        } else if (importPasswordGroup) {
+          importPasswordGroup.classList.add('hidden');
+        }
+
+        const result = window.GardenStore.importJSON(payloadText);
         showToast(`Đã nhập thành công ${result.count} thẻ ghi chú!`, 'success');
         closeDialog(backupDialog);
       } catch (err) {
@@ -705,8 +889,8 @@
 
   function handleRestoreDefaults() {
     showConfirm({
-      title: 'Khôi phục 10 mẹo mẫu mặc định',
-      message: 'Hành động này sẽ đặt lại kho dữ liệu về 10 mẹo ban đầu. Bạn có chắc chắn không?',
+      title: 'Khôi phục bộ mẹo mẫu mặc định',
+      message: 'Hành động này sẽ đặt lại kho dữ liệu về bộ mẹo mẫu ban đầu. Bạn có chắc chắn không?',
       okText: 'Khôi phục',
       isDanger: true,
       onConfirm: () => {
@@ -1060,9 +1244,13 @@
 
     // Backup elements
     btnExportJson = document.getElementById('btn-export-json');
+    btnExportMd = document.getElementById('btn-export-md');
     btnTriggerImport = document.getElementById('btn-trigger-import');
     inputImportFile = document.getElementById('input-import-file');
     btnRestoreDefaults = document.getElementById('btn-restore-defaults');
+    exportPassword = document.getElementById('export-password');
+    importPassword = document.getElementById('import-password');
+    importPasswordGroup = document.getElementById('import-password-group');
 
     // Confirm elements
     confirmDialogTitle = document.getElementById('confirm-dialog-title');
@@ -1203,6 +1391,9 @@
     // Backup actions
     if (btnExportJson) {
       btnExportJson.addEventListener('click', handleExportJson);
+    }
+    if (btnExportMd) {
+      btnExportMd.addEventListener('click', handleExportMarkdown);
     }
     if (btnTriggerImport) {
       btnTriggerImport.addEventListener('click', () => {

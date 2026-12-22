@@ -1148,6 +1148,86 @@ dialog::backdrop {
   padding: 0 2px;
 }
 
+/* Nút phụ trong thẻ sao lưu (v6) */
+.backup-btn-gap {
+  margin-top: 8px;
+}
+
+/* ==========================================================================
+   v6 - In ấn (@media print): bản sạch cho giấy A4 / lưu PDF
+   ========================================================================== */
+@media print {
+  .app-header,
+  .filter-nav,
+  .status-bar,
+  .app-footer,
+  .toast-container,
+  dialog {
+    display: none !important;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .main-container {
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .notes-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .note-card {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1px solid #999999;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .card-title,
+  .card-content {
+    color: #111111 !important;
+  }
+
+  .badge-category {
+    color: #111111 !important;
+    border-color: #999999;
+    background: #f0f0f0;
+  }
+
+  .code-wrapper {
+    background: #f5f5f5;
+    border-color: #999999;
+  }
+
+  .code-wrapper pre {
+    color: #111111;
+  }
+
+  .tag-pill {
+    color: #111111;
+    background: #f0f0f0;
+  }
+
+  /* Ẩn mọi nút bấm khi in */
+  .btn-copy,
+  .btn-pin,
+  .card-footer,
+  .card-top-actions {
+    display: none !important;
+  }
+
+  a {
+    color: #111111;
+  }
+}
+
 /* ==========================================================================
    v4 - Chế độ Admin/Khách & Quản lý chủ đề động
    ========================================================================== */
