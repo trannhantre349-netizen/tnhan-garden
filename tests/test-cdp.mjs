@@ -1,0 +1,406 @@
+/* TNhan Garden - Kiểm thử CDP headless (Chrome/Edge qua HTTP server tạm)
+   Chạy: node tests/test-cdp.mjs
+   Yêu cầu: Node >= 22 (global WebSocket), Chrome hoặc Edge trên máy.
+*/
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Thư mục tạm unique theo PID để tránh đụng profile/port của lần chạy trước
+const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
+const PROFILE_DIR = path.join(TMP_DIR, 'profile');
+// Dọn luôn thư mục tạm cố định của các phiên bản test cũ
+try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
+const EXPECTED_CACHE = 'tnhan-garden-v7';
+const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
+
+let failures = 0;
+function report(pass, msg) {
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${msg}`);
+  if (!pass) failures++;
+}
+
+/* ---------- Dọn dẹp ---------- */
+let server = null;
+let chromeProc = null;
+let cdp = null;
+
+async function cleanup() {
+  try { if (cdp) cdp.ws.close(); } catch (_) { /* ignore */ }
+  try {
+    if (chromeProc && chromeProc.pid) {
+      if (process.platform === 'win32') {
+        // Kill cả cây tiến trình Chrome (tránh chrome con mồ côi giữ profile/port)
+        execFileSync('taskkill', ['/PID', String(chromeProc.pid), '/T', '/F'], { stdio: 'ignore' });
+      } else {
+        chromeProc.kill('SIGKILL');
+      }
+    }
+  } catch (_) { /* ignore */ }
+  try { if (server) await new Promise((r) => server.close(r)); } catch (_) { /* ignore */ }
+  // Đợi chrome nhả file lock rồi mới xóa
+  await new Promise((r) => setTimeout(r, 500));
+  try { fs.rmSync(TMP_DIR, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+}
+
+process.on('uncaughtException', async (err) => {
+  console.error('UNCAUGHT:', err);
+  await cleanup();
+  process.exit(2);
+});
+setTimeout(async () => {
+  console.error('TIMEOUT 90s - ép dọn dẹp');
+  await cleanup();
+  process.exit(2);
+}, 90000).unref();
+
+/* ---------- HTTP server tĩnh ---------- */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.md': 'text/markdown; charset=utf-8'
+};
+
+server = http.createServer((req, res) => {
+  try {
+    let urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (urlPath === '/') urlPath = '/index.html';
+    const abs = path.resolve(ROOT, '.' + urlPath);
+    if (!abs.startsWith(ROOT + path.sep) || !fs.existsSync(abs) || fs.statSync(abs).isDirectory()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream' });
+    fs.createReadStream(abs).pipe(res);
+  } catch (err) {
+    res.writeHead(500);
+    res.end(String(err));
+  }
+});
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const httpPort = server.address().port;
+const BASE_URL = `http://127.0.0.1:${httpPort}/index.html`;
+console.log(`Static server: ${BASE_URL}`);
+
+/* ---------- Tìm Chrome / Edge ---------- */
+const chromeCandidates = [
+  process.env.CHROME_PATH,
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  path.join(process.env.LOCALAPPDATA || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].filter(Boolean);
+
+const chromeBin = chromeCandidates.find((p) => fs.existsSync(p));
+if (!chromeBin) {
+  console.log('FAIL  Không tìm thấy Chrome/Edge trên máy');
+  await cleanup();
+  process.exit(1);
+}
+console.log(`Browser: ${chromeBin}`);
+
+fs.mkdirSync(PROFILE_DIR, { recursive: true });
+chromeProc = spawn(chromeBin, [
+  '--headless=new',
+  '--remote-debugging-port=0',
+  `--user-data-dir=${PROFILE_DIR}`,
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-background-networking',
+  '--disable-sync',
+  '--disable-extensions',
+  '--mute-audio',
+  'about:blank'
+], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+/* Đọc DevToolsActivePort để lấy cổng CDP */
+const portFile = path.join(PROFILE_DIR, 'DevToolsActivePort');
+let cdpPort = null;
+for (let i = 0; i < 100 && !cdpPort; i++) {
+  await new Promise((r) => setTimeout(r, 150));
+  try {
+    if (fs.existsSync(portFile)) {
+      cdpPort = parseInt(fs.readFileSync(portFile, 'utf8').split('\n')[0].trim(), 10);
+    }
+  } catch (_) { /* ignore */ }
+}
+if (!cdpPort) {
+  console.log('FAIL  Không đọc được DevToolsActivePort');
+  await cleanup();
+  process.exit(1);
+}
+console.log(`CDP port: ${cdpPort}`);
+
+/* ---------- CDP client tối giản ---------- */
+class CDPClient {
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    this.pending = new Map();
+    this.handlers = new Map();
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.id && this.pending.has(msg.id)) {
+        const { res, rej } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) rej(new Error(JSON.stringify(msg.error)));
+        else res(msg.result);
+      } else if (msg.method) {
+        (this.handlers.get(msg.method) || []).forEach((fn) => fn(msg.params));
+      }
+    };
+  }
+
+  static connect(wsUrl) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl);
+      const timer = setTimeout(() => reject(new Error('WebSocket CDP timeout')), 10000);
+      ws.onopen = () => {
+        clearTimeout(timer);
+        resolve(new CDPClient(ws));
+      };
+      ws.onerror = (e) => {
+        clearTimeout(timer);
+        reject(new Error('WebSocket CDP error'));
+      };
+    });
+  }
+
+  send(method, params = {}) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+  }
+
+  on(method, fn) {
+    if (!this.handlers.has(method)) this.handlers.set(method, []);
+    this.handlers.get(method).push(fn);
+  }
+}
+
+/* Tìm page target */
+let targets = null;
+for (let i = 0; i < 50 && !targets; i++) {
+  await new Promise((r) => setTimeout(r, 200));
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+    const page = list.find((t) => t.type === 'page');
+    if (page) targets = page;
+  } catch (_) { /* ignore */ }
+}
+if (!targets) {
+  console.log('FAIL  Không tìm thấy page target');
+  await cleanup();
+  process.exit(1);
+}
+
+cdp = await CDPClient.connect(targets.webSocketDebuggerUrl);
+await cdp.send('Page.enable');
+await cdp.send('Runtime.enable');
+await cdp.send('Log.enable');
+await cdp.send('Network.enable');
+await cdp.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+
+/* Thu thập lỗi console / network / exception */
+const consoleErrors = [];
+cdp.on('Runtime.consoleAPICalled', (p) => {
+  if (p.type === 'error') {
+    const text = (p.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
+    consoleErrors.push(`console.error: ${text}`);
+  }
+});
+cdp.on('Runtime.exceptionThrown', (p) => {
+  const d = p.exceptionDetails || {};
+  consoleErrors.push(`exception: ${d.text || ''} ${d.exception?.description || ''}`);
+});
+cdp.on('Log.entryAdded', (p) => {
+  if (p.entry && p.entry.level === 'error') {
+    consoleErrors.push(`log.error: ${p.entry.text} ${p.entry.url || ''}`);
+  }
+});
+cdp.on('Network.responseReceived', (p) => {
+  if (p.response && p.response.status >= 400) {
+    consoleErrors.push(`HTTP ${p.response.status}: ${p.response.url}`);
+  }
+});
+cdp.on('Network.loadingFailed', (p) => {
+  const errText = p.errorText || '';
+  // Bỏ qua lỗi do request bị hủy (abort) thông thường
+  if (errText && !errText.includes('ERR_ABORTED')) {
+    consoleErrors.push(`network fail: ${errText} ${p.requestId || ''}`);
+  }
+});
+
+/* Điều hướng tới app */
+await cdp.send('Page.navigate', { url: BASE_URL });
+
+/* Chờ tải xong */
+for (let i = 0; i < 60; i++) {
+  await new Promise((r) => setTimeout(r, 250));
+  try {
+    const state = await ev('document.readyState');
+    if (state === 'complete') break;
+  } catch (_) { /* page chưa sẵn sàng */ }
+}
+async function ev(expression) {
+  const res = await cdp.send('Runtime.evaluate', {
+    expression,
+    awaitPromise: true,
+    returnByValue: true
+  });
+  if (res.exceptionDetails) {
+    throw new Error(`Eval lỗi: ${JSON.stringify(res.exceptionDetails).slice(0, 300)}`);
+  }
+  return res.result ? res.result.value : undefined;
+}
+
+/* Chờ Service Worker + cache */
+let cacheKeys = [];
+for (let i = 0; i < 30; i++) {
+  await new Promise((r) => setTimeout(r, 300));
+  try {
+    cacheKeys = await ev('caches.keys()');
+    if (Array.isArray(cacheKeys) && cacheKeys.includes(EXPECTED_CACHE)) break;
+  } catch (_) { /* ignore */ }
+}
+
+/* ---------- Các bài kiểm tra ---------- */
+
+// 1. Chế độ Khách mặc định: ẩn mọi nút ghi
+const guestHidden = await ev(`(() => {
+  const ids = ['btn-header-add', 'btn-header-categories', 'btn-header-backup'];
+  const hiddenCount = ids.filter((id) => {
+    const el = document.getElementById(id);
+    return el && el.classList.contains('hidden');
+  }).length;
+  const cardActions = document.querySelectorAll('.note-card .btn-card-action').length;
+  const pinBtns = document.querySelectorAll('.note-card .btn-pin').length;
+  return { hiddenCount, cardActions, pinBtns, total: ids.length };
+})()`);
+report(guestHidden.hiddenCount === guestHidden.total, 'Khách: 3 nút header ghi (+/Chủ đề/Sao lưu) đều ẩn');
+report(guestHidden.cardActions === 0, 'Khách: không có nút Sửa/Xóa/Nhân bản trên thẻ');
+report(guestHidden.pinBtns === 0, 'Khách: không có nút Ghim trên thẻ');
+
+// Nút auth vẫn hiện cho Khách
+const authVisible = await ev(`(() => {
+  const el = document.getElementById('btn-header-auth');
+  return el && !el.classList.contains('hidden') && el.textContent.includes('Đăng nhập');
+})()`);
+report(authVisible === true, 'Khách: nút Đăng nhập vẫn hiển thị');
+
+// 2. Tìm kiếm Ctrl+K không dấu
+const searchMayIn = await ev(`(() => {
+  window.GardenSearch.open();
+  const input = document.getElementById('search-input');
+  input.value = 'may in';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return document.querySelectorAll('.search-result-item').length;
+})()`);
+report(searchMayIn > 0, `Tìm kiếm không dấu 'may in' -> ${searchMayIn} kết quả`);
+
+const searchXoaRac = await ev(`(() => {
+  const input = document.getElementById('search-input');
+  input.value = 'xoa rac';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return document.querySelectorAll('.search-result-item').length;
+})()`);
+report(searchXoaRac > 0, `Tìm kiếm không dấu 'xoa rac' -> ${searchXoaRac} kết quả`);
+await ev('window.GardenSearch.close()');
+
+// 3. Lọc theo #tag
+const tagResult = await ev(`(() => {
+  const pill = document.querySelector('.note-card .tag-pill');
+  if (!pill) return { ok: false, reason: 'no tag pill' };
+  const tagText = pill.textContent;
+  pill.click();
+  return { ok: true, tagText, status: document.getElementById('status-info').textContent };
+})()`);
+report(tagResult.ok === true && tagResult.status.includes('Đang lọc tag'), `Lọc #tag hoạt động: ${tagResult.status || tagResult.reason}`);
+
+// Chip xóa lọc tag
+const clearTag = await ev(`(() => {
+  const clear = document.querySelector('.status-clear-tag');
+  if (!clear) return false;
+  clear.click();
+  return !document.getElementById('status-info').textContent.includes('Đang lọc tag');
+})()`);
+report(clearTag === true, 'Chip × xóa lọc tag hoạt động');
+
+// 4. Sắp xếp
+const sortWorks = await ev(`(() => {
+  const sel = document.getElementById('sort-select');
+  if (!sel) return { ok: false };
+  sel.value = 'title';
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  // Lấy cặp {title, pinned} — thẻ ghim phải lên đầu, phần còn lại sort A–Z
+  const items = Array.from(document.querySelectorAll('.note-card')).map((card) => ({
+    pinned: card.classList.contains('pinned'),
+    title: (card.querySelector('.card-title') || {}).textContent || ''
+  }));
+  const firstUnpinned = items.findIndex((it) => !it.pinned);
+  const pinnedOk = firstUnpinned === -1 || items.slice(firstUnpinned).every((it) => !it.pinned);
+  const normalTitles = items.filter((it) => !it.pinned).map((it) => it.title);
+  const sortedTitles = [...normalTitles].sort((a, b) => a.localeCompare(b, 'vi'));
+  const isSorted = JSON.stringify(normalTitles) === JSON.stringify(sortedTitles);
+  const pinnedCount = items.filter((it) => it.pinned).length;
+  sel.value = 'oldest';
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  const countAfter = document.querySelectorAll('.note-card').length;
+  sel.value = 'newest';
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return { ok: true, isSorted, pinnedOk, pinnedCount, countAfter };
+})()`);
+report(sortWorks.ok === true && sortWorks.isSorted === true && sortWorks.pinnedOk === true,
+  `Sắp xếp A–Z đúng (ghim trước: ${sortWorks.pinnedCount} thẻ)`);
+report(sortWorks.countAfter > 0, `Đổi sort không làm mất thẻ (còn ${sortWorks.countAfter} thẻ)`);
+
+// 5. Không tràn ngang 390px
+const overflow = await ev(`(() => ({
+  innerWidth: window.innerWidth,
+  docScroll: document.documentElement.scrollWidth,
+  bodyScroll: document.body.scrollWidth
+}))()`);
+report(overflow.innerWidth === 390, `innerWidth = ${overflow.innerWidth} (mong đợi 390)`);
+report(overflow.docScroll <= 390 && overflow.bodyScroll <= 390,
+  `Không tràn ngang: doc=${overflow.docScroll}, body=${overflow.bodyScroll}`);
+
+// 6. Cache Service Worker v7
+report(Array.isArray(cacheKeys) && cacheKeys.includes(EXPECTED_CACHE),
+  `caches.keys() chứa '${EXPECTED_CACHE}': ${JSON.stringify(cacheKeys)}`);
+
+// 7. Không lỗi console / CSP / network
+await new Promise((r) => setTimeout(r, 800));
+if (consoleErrors.length === 0) {
+  report(true, '0 lỗi console / CSP / network');
+} else {
+  report(false, `${consoleErrors.length} lỗi console/network:`);
+  consoleErrors.slice(0, 10).forEach((e) => console.log(`    - ${e}`));
+}
+
+/* ---------- Dọn dẹp & kết quả ---------- */
+await cleanup();
+
+if (failures === 0) {
+  console.log('\n=== TẤT CẢ KIỂM TRA CDP ĐỀU PASS ===');
+  process.exit(0);
+} else {
+  console.log(`\n=== ${failures} KIỂM TRA CDP THẤT BẠI ===`);
+  process.exit(1);
+}

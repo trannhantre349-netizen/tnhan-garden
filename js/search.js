@@ -186,7 +186,7 @@
     }
 
     renderResults() {
-      // Dọn sạch kết quả cũ bằng DOM an toàn (không dùng innerHTML)
+      // Dọn sạch kết quả cũ bằng DOM API an toàn (không chèn HTML string)
       while (this.resultsContainer.firstChild) {
         this.resultsContainer.removeChild(this.resultsContainer.firstChild);
       }

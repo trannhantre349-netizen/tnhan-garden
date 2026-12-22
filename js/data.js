@@ -1,4 +1,4 @@
-/* TNhan Garden v4 - Dữ liệu mẫu ban đầu (34 thẻ mẹo thực tế) */
+/* TNhan Garden v7 - Dữ liệu mẫu ban đầu (35 thẻ mẹo thực tế) */
 const DEFAULT_TIPS = [
   {
     id: "tip-excel-xlookup",
@@ -285,6 +285,17 @@ const DEFAULT_TIPS = [
     pinned: false,
     createdAt: 1704157200000,
     updatedAt: 1704157200000
+  },
+  {
+    id: "tip-life-ecosystem-map",
+    title: "Bản đồ chọn nhanh 4 công cụ TNhan",
+    category: "Đời sống",
+    content: "Gặp lỗi gì → mở đúng web app đó (đều chạy cục bộ trên trình duyệt, không tải file lên server):",
+    code: "Excel / Word / PPT (khóa sửa, sheet ẩn, lỗi font VNI, phình file) -> TNhan Office (11 công cụ)\nPDF (ký số, metadata/XMP, lọc trang trắng, trộn khổ A4/A3, watermark) -> TNhan PDF (17 công cụ)\nIT / Windows / Mạng (lệnh Spooler, TCP/IP, DNS, dịch vụ) -> TNhan Rescue\nXem Dương - Âm lịch VN, đếm ngược Tết, nhắc ngày giỗ -> TNhan Lịch",
+    tags: ["TNhan", "Hệ sinh thái", "Điều hướng", "Công cụ"],
+    pinned: true,
+    createdAt: 1704189600000,
+    updatedAt: 1704189600000
   },
   {
     id: "tip-win-sfc-dism",
