@@ -570,7 +570,7 @@ a {
 
 .code-wrapper pre {
   margin: 0;
-  padding: 10px 65px 10px 12px;
+  padding: 14px 96px 14px 12px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   font-family: var(--font-mono);
