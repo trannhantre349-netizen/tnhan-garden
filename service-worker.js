@@ -1,5 +1,5 @@
 /* TNhan Garden v1 - Service Worker */
-const CACHE_NAME = 'tnhan-garden-v11';
+const CACHE_NAME = 'tnhan-garden-v12';
 
 const ASSETS = [
   './',

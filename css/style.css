@@ -1529,8 +1529,8 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  background: var(--bg-secondary, #f4f6fa);
-  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -1544,23 +1544,24 @@ dialog::backdrop {
   flex-shrink: 0;
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border-color, #cbd5e1);
-  background: var(--bg-card, #ffffff);
-  color: var(--text-primary, #1e293b);
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
   font-size: 0.78rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .ql-pill:hover {
-  border-color: var(--accent-blue, #2563eb);
-  box-shadow: 0 0 0 3px var(--accent-blue-bg, rgba(37, 99, 235, 0.12));
+  border-color: var(--accent-blue);
+  background: var(--bg-surface-hover);
+  box-shadow: 0 0 0 3px var(--accent-blue-bg);
 }
 .ql-sub {
   font-size: 0.68rem;
   font-weight: 500;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
 }
 
 /* ---- v10: Bulk Actions ---- */

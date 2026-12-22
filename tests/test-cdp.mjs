@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v11';
+const EXPECTED_CACHE = 'tnhan-garden-v12';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -565,15 +565,50 @@ await ev(`window.GardenStore.setAdminMode(true); window.GardenStore.deleteNote(w
 // 6d. (v10) Quick Launch Bar + URL sanitize + Bulk Actions
 const ql = await ev(`(() => {
   const links = [...document.querySelectorAll('.quick-launch a.ql-pill')];
+  const pill = links[0];
+  const cs = pill ? getComputedStyle(pill) : null;
+  const sub = pill ? getComputedStyle(pill.querySelector('.ql-sub')) : null;
   return {
     count: links.length,
     hrefs: links.map((a) => a.getAttribute('href')),
     bulkToggleHidden: document.getElementById('btn-bulk-toggle').classList.contains('hidden'),
-    bulkBarHidden: document.getElementById('bulk-bar').classList.contains('hidden')
+    bulkBarHidden: document.getElementById('bulk-bar').classList.contains('hidden'),
+    // Tương phản pill ở theme hiện tại: nền phải trùng --bg-surface của note-card
+    pillBg: cs ? cs.backgroundColor : '',
+    pillColor: cs ? cs.color : '',
+    cardBg: (() => { const c = document.querySelector('.note-card'); return c ? getComputedStyle(c).backgroundColor : ''; })()
   };
 })()`);
 report(ql.count === 4 && ql.hrefs.every((h) => h.includes('trannhantre349-netizen.github.io/tnhan-')),
   `Quick Launch Bar đủ 4 link TNhan (${ql.count})`);
+// Pill phải dùng cùng --bg-surface với note-card và chữ khác nền (không trắng/trắng)
+report(ql.pillBg !== '' && ql.pillBg === ql.cardBg && ql.pillColor !== ql.pillBg,
+  `Quick Launch theme hiện tại tương phản đúng (pillBg=${ql.pillBg}, cardBg=${ql.cardBg}, color=${ql.pillColor})`);
+
+// Đổi sang theme còn lại rồi kiểm tra tương phản tương tự, sau đó trả lại
+const qlOther = await ev(`(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const measure = () => {
+    const pill = document.querySelector('.quick-launch a.ql-pill');
+    const card = document.querySelector('.note-card');
+    return {
+      bg: getComputedStyle(pill).backgroundColor,
+      color: getComputedStyle(pill).color,
+      cardBg: card ? getComputedStyle(card).backgroundColor : '',
+      theme: document.documentElement.className
+    };
+  };
+  document.getElementById('btn-toggle-theme').click();
+  await sleep(200);
+  const other = measure();
+  const okOther = other.bg === other.cardBg && other.color !== other.bg;
+  document.getElementById('btn-toggle-theme').click(); // trả lại theme ban đầu
+  await sleep(150);
+  const back = measure();
+  return { okOther, otherTheme: other.theme, backTheme: back.theme };
+})()`);
+report(qlOther.okOther === true && qlOther.otherTheme !== qlOther.backTheme,
+  `Quick Launch theme còn lại cũng tương phản đúng (${qlOther.otherTheme})`);
 report(ql.bulkToggleHidden === true && ql.bulkBarHidden === true,
   'Chế độ Khách: nút "Chọn nhiều" và thanh bulk bị ẩn');
 
