@@ -5,12 +5,15 @@
   const STORAGE_KEY = 'tnhan_garden_v1_notes';
   const THEME_KEY = 'tnhan_garden_v1_theme';
   const FONT_SIZE_KEY = 'tnhan_garden_v1_fontsize';
+  const CATEGORIES_KEY = 'tnhan_garden_v1_categories';
+  const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
 
-  const CATEGORIES = [
+  const DEFAULT_CATEGORIES = [
     'Excel & Office',
     'PowerShell & CMD',
     'Máy in & Mạng',
-    'Đời sống'
+    'Đời sống',
+    'Windows & Sự cố'
   ];
 
   // Hàm chuyển đổi tiếng Việt có dấu sang không dấu để tìm kiếm thông minh
@@ -28,7 +31,157 @@
   class GardenStore {
     constructor() {
       this.listeners = [];
+      this._admin = false;
       this.notes = this._loadInitialNotes();
+      this.categories = this._loadCategories();
+      this._syncCategories();
+    }
+
+    /* ------------------------------------------------------------------
+       Chế độ Admin / Khách (chỉ đọc)
+       ------------------------------------------------------------------ */
+    setAdminMode(enabled) {
+      this._admin = Boolean(enabled);
+      try {
+        if (this._admin) {
+          sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+        } else {
+          sessionStorage.removeItem(ADMIN_SESSION_KEY);
+        }
+      } catch (err) {
+        // sessionStorage không khả dụng (chế độ riêng tư...) -> chỉ giữ trong bộ nhớ
+      }
+    }
+
+    isAdminMode() {
+      return this._admin;
+    }
+
+    restoreAdminSession() {
+      try {
+        this._admin = sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
+      } catch (err) {
+        this._admin = false;
+      }
+      return this._admin;
+    }
+
+    /* ------------------------------------------------------------------
+       Quản lý danh sách chủ đề động
+       ------------------------------------------------------------------ */
+    _loadCategories() {
+      try {
+        const stored = localStorage.getItem(CATEGORIES_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed
+              .filter((c) => typeof c === 'string')
+              .map((c) => c.trim())
+              .filter((c) => c.length > 0);
+            if (cleaned.length > 0) {
+              return cleaned;
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Lỗi khi đọc danh sách chủ đề:', err);
+      }
+      return [...DEFAULT_CATEGORIES];
+    }
+
+    _saveCategories() {
+      try {
+        localStorage.setItem(CATEGORIES_KEY, JSON.stringify(this.categories));
+      } catch (err) {
+        console.error('Lỗi khi ghi danh sách chủ đề:', err);
+      }
+    }
+
+    _syncCategories() {
+      // Đảm bảo mọi chủ đề đang được thẻ sử dụng đều nằm trong danh sách
+      let changed = false;
+      this.notes.forEach((note) => {
+        if (note.category && !this.categories.includes(note.category)) {
+          this.categories.push(note.category);
+          changed = true;
+        }
+      });
+      if (changed) {
+        this._saveCategories();
+        return;
+      }
+      try {
+        if (!localStorage.getItem(CATEGORIES_KEY)) {
+          this._saveCategories();
+        }
+      } catch (err) {
+        // localStorage không khả dụng
+      }
+    }
+
+    getCategories() {
+      return [...this.categories];
+    }
+
+    _normalizeCategoryName(name) {
+      return (name || '').trim().replace(/\s+/g, ' ');
+    }
+
+    addCategory(name) {
+      if (!this._admin) return false;
+      const clean = this._normalizeCategoryName(name);
+      if (!clean) return false;
+      const lower = clean.toLowerCase();
+      if (this.categories.some((c) => c.toLowerCase() === lower)) return false;
+      this.categories.push(clean);
+      this._saveCategories();
+      this._notify();
+      return true;
+    }
+
+    renameCategory(oldName, newName) {
+      if (!this._admin) return false;
+      const clean = this._normalizeCategoryName(newName);
+      if (!clean || clean === oldName) return false;
+      const lower = clean.toLowerCase();
+      if (this.categories.some((c) => c !== oldName && c.toLowerCase() === lower)) return false;
+
+      const index = this.categories.indexOf(oldName);
+      if (index === -1) return false;
+      this.categories[index] = clean;
+
+      this.notes.forEach((note) => {
+        if (note.category === oldName) {
+          note.category = clean;
+          note.updatedAt = Date.now();
+        }
+      });
+
+      this._saveCategories();
+      this._saveToStorage(this.notes);
+      this._notify();
+      return true;
+    }
+
+    deleteCategory(name) {
+      if (!this._admin) return false;
+      if (this.categories.length <= 1) return false;
+      if (!this.categories.includes(name)) return false;
+
+      const fallback = this.categories.find((c) => c !== name);
+      this.notes.forEach((note) => {
+        if (note.category === name) {
+          note.category = fallback;
+          note.updatedAt = Date.now();
+        }
+      });
+
+      this.categories = this.categories.filter((c) => c !== name);
+      this._saveCategories();
+      this._saveToStorage(this.notes);
+      this._notify();
+      return true;
     }
 
     _loadInitialNotes() {
@@ -44,8 +197,10 @@
         console.error('Lỗi khi đọc localStorage:', err);
       }
 
-      // Khởi tạo từ dữ liệu mẫu nếu chưa có
-      const defaults = Array.isArray(window.DEFAULT_TIPS) ? window.DEFAULT_TIPS : [];
+      // Khởi tạo từ dữ liệu mẫu nếu chưa có (clone để không làm bẩn DEFAULT_TIPS)
+      const defaults = Array.isArray(window.DEFAULT_TIPS)
+        ? JSON.parse(JSON.stringify(window.DEFAULT_TIPS))
+        : [];
       this._saveToStorage(defaults);
       return defaults;
     }
@@ -87,7 +242,7 @@
     }
 
     getCategories() {
-      return [...CATEGORIES];
+      return [...this.categories];
     }
 
     getCategoryCounts() {
@@ -96,19 +251,24 @@
         pinned: this.notes.filter((n) => Boolean(n.pinned)).length
       };
 
-      CATEGORIES.forEach((cat) => {
+      this.categories.forEach((cat) => {
         counts[cat] = this.notes.filter((n) => n.category === cat).length;
       });
 
       return counts;
     }
 
+    _resolveCategory(category) {
+      return this.categories.includes(category) ? category : this.categories[0];
+    }
+
     addNote({ title, category, content, code, tags, pinned }) {
+      if (!this._admin) return null;
       const now = Date.now();
       const newNote = {
         id: 'tip_' + now + '_' + Math.random().toString(36).substring(2, 7),
         title: (title || '').trim(),
-        category: CATEGORIES.includes(category) ? category : CATEGORIES[0],
+        category: this._resolveCategory(category),
         content: (content || '').trim(),
         code: (code || '').trim(),
         tags: Array.isArray(tags) ? tags : this._parseTags(tags),
@@ -124,6 +284,7 @@
     }
 
     updateNote(id, fields) {
+      if (!this._admin) return null;
       const index = this.notes.findIndex((n) => n.id === id);
       if (index === -1) {
         return null;
@@ -133,7 +294,9 @@
       const updatedNote = {
         ...current,
         title: fields.title !== undefined ? fields.title.trim() : current.title,
-        category: CATEGORIES.includes(fields.category) ? fields.category : current.category,
+        category: fields.category !== undefined
+          ? this._resolveCategory(fields.category)
+          : current.category,
         content: fields.content !== undefined ? fields.content.trim() : current.content,
         code: fields.code !== undefined ? fields.code.trim() : current.code,
         tags: fields.tags !== undefined
@@ -150,6 +313,7 @@
     }
 
     deleteNote(id) {
+      if (!this._admin) return false;
       const index = this.notes.findIndex((n) => n.id === id);
       if (index === -1) return false;
 
@@ -228,6 +392,9 @@
     }
 
     importJSON(jsonString) {
+      if (!this._admin) {
+        return { success: false, count: 0, error: 'Chế độ Khách chỉ cho phép xem.' };
+      }
       if (!jsonString || typeof jsonString !== 'string') {
         throw new Error('Dữ liệu JSON không hợp lệ hoặc rỗng.');
       }
@@ -260,7 +427,7 @@
         return {
           id: item.id || ('tip_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7)),
           title: String(item.title).trim(),
-          category: CATEGORIES.includes(item.category) ? item.category : CATEGORIES[0],
+          category: this._resolveCategory(item.category),
           content: String(item.content || '').trim(),
           code: String(item.code || '').trim(),
           tags: Array.isArray(item.tags)
@@ -283,6 +450,7 @@
     }
 
     restoreDefaults() {
+      if (!this._admin) return 0;
       const defaults = Array.isArray(window.DEFAULT_TIPS)
         ? JSON.parse(JSON.stringify(window.DEFAULT_TIPS))
         : [];

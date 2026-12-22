@@ -37,16 +37,29 @@
           <kbd class="kbd-shortcut">Ctrl K</kbd>
         </button>
 
-        <!-- Nút thêm ghi chú -->
-        <button type="button" id="btn-header-add" class="btn-icon btn-primary-add" title="Thêm mẹo / ghi chú mới" aria-label="Thêm mẹo mới">
+        <!-- Nút thêm ghi chú (chỉ hiện ở chế độ Admin) -->
+        <button type="button" id="btn-header-add" class="btn-icon btn-primary-add hidden" title="Thêm mẹo / ghi chú mới" aria-label="Thêm mẹo mới">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
 
-        <!-- Nút Sao lưu JSON -->
-        <button type="button" id="btn-header-backup" class="btn-icon" title="Sao lưu &amp; Khôi phục JSON" aria-label="Sao lưu dữ liệu">
+        <!-- Nút Đăng nhập / Đăng xuất Admin -->
+        <button type="button" id="btn-header-auth" class="btn-icon btn-auth-trigger" title="Đăng nhập chế độ Admin" aria-label="Đăng nhập Admin">
+          <span id="auth-button-label">Đăng nhập</span>
+        </button>
+
+        <!-- Nút Quản lý chủ đề (chỉ hiện ở chế độ Admin) -->
+        <button type="button" id="btn-header-categories" class="btn-icon hidden" title="Quản lý chủ đề" aria-label="Quản lý chủ đề">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="btn-text-label">+ Chủ đề</span>
+        </button>
+
+        <!-- Nút Sao lưu JSON (chỉ hiện ở chế độ Admin) -->
+        <button type="button" id="btn-header-backup" class="btn-icon hidden" title="Sao lưu &amp; Khôi phục JSON" aria-label="Sao lưu dữ liệu">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
             <polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -113,7 +126,7 @@
       <div class="empty-icon">🌱</div>
       <h2 class="empty-title">Chưa có mẹo nào trong mục này</h2>
       <p class="empty-desc">Khu vườn tri thức của bạn đang trống. Hãy nhấn nút thêm mẹo (+) để lưu lại những thủ thuật hữu ích đầu tiên!</p>
-      <button type="button" id="btn-empty-add" class="btn-primary">Thêm mẹo mới</button>
+      <button type="button" id="btn-empty-add" class="btn-primary hidden">Thêm mẹo mới</button>
     </div>
   </main>
 
@@ -232,8 +245,8 @@
 
       <!-- Khôi phục mặc định -->
       <div class="backup-card">
-        <h3 class="backup-title">3. Khôi phục 10 mẹo mẫu mặc định</h3>
-        <p class="backup-desc">Khôi phục lại kho dữ liệu ban đầu gồm 10 thẻ mẹo thực tế trong Excel, PowerShell, Máy in và Đời sống.</p>
+        <h3 class="backup-title">3. Khôi phục bộ mẹo mẫu mặc định</h3>
+        <p class="backup-desc">Khôi phục lại kho dữ liệu ban đầu gồm 34 thẻ mẹo thực tế trong Excel, PowerShell, Máy in, Đời sống và Windows &amp; Sự cố.</p>
         <button type="button" id="btn-restore-defaults" class="btn-secondary btn-card-delete">Khôi phục mẫu ban đầu</button>
       </div>
     </div>
@@ -329,6 +342,67 @@
     <div class="dialog-footer">
       <button type="button" id="btn-confirm-cancel" class="btn-secondary">Hủy</button>
       <button type="button" id="btn-confirm-ok" class="btn-danger">Đồng ý</button>
+    </div>
+  </dialog>
+
+  <!-- ========================================================================
+       MODAL 6: ĐĂNG NHẬP / THIẾT LẬP MẬT KHẨU ADMIN (WebCrypto SHA-256)
+       ======================================================================== -->
+  <dialog id="auth-dialog" aria-labelledby="auth-dialog-title">
+    <div class="dialog-header">
+      <h2 id="auth-dialog-title" class="dialog-title">Đăng nhập Admin</h2>
+      <button type="button" id="btn-close-auth" class="btn-icon" aria-label="Đóng cửa sổ">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <p id="auth-dialog-note" class="guide-text hidden">
+        Chế độ Admin lưu cục bộ trên trình duyệt nhằm tránh sửa/xóa nhầm khi chia sẻ giao diện web tĩnh.
+        Mật khẩu được băm SHA-256 kèm salt ngẫu nhiên, không lưu dạng plain text.
+      </p>
+
+      <div class="form-group">
+        <label for="auth-password" class="form-label">Mật khẩu</label>
+        <input type="password" id="auth-password" class="form-control" autocomplete="current-password" placeholder="Nhập mật khẩu Admin...">
+      </div>
+
+      <div class="form-group" id="auth-confirm-group">
+        <label for="auth-password-confirm" class="form-label">Nhập lại mật khẩu</label>
+        <input type="password" id="auth-password-confirm" class="form-control" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới...">
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <button type="button" id="btn-auth-cancel" class="btn-secondary">Hủy</button>
+      <button type="button" id="btn-auth-submit" class="btn-primary">Đăng nhập</button>
+    </div>
+  </dialog>
+
+  <!-- ========================================================================
+       MODAL 7: QUẢN LÝ CHỦ ĐỀ ĐỘNG (chỉ Admin)
+       ======================================================================== -->
+  <dialog id="category-dialog" aria-labelledby="category-dialog-title">
+    <div class="dialog-header">
+      <h2 id="category-dialog-title" class="dialog-title">Quản lý chủ đề</h2>
+      <button type="button" id="btn-close-categories" class="btn-icon" aria-label="Đóng cửa sổ">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="form-group">
+        <label for="new-category-name" class="form-label">Thêm chủ đề mới</label>
+        <div class="form-inline-row">
+          <input type="text" id="new-category-name" class="form-control" maxlength="40" placeholder="Tên chủ đề mới..." autocomplete="off">
+          <button type="button" id="btn-add-category" class="btn-secondary">Thêm</button>
+        </div>
+      </div>
+
+      <div id="category-list" class="category-list">
+        <!-- Dynamic category rows rendered by JS -->
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <button type="button" id="btn-change-password" class="btn-secondary">Đổi mật khẩu Admin</button>
+      <button type="button" id="btn-done-categories" class="btn-primary">Xong</button>
     </div>
   </dialog>
 

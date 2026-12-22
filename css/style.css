@@ -1083,3 +1083,88 @@ dialog::backdrop {
   border-color: var(--accent-red);
   color: #fca5a5;
 }
+
+/* ==========================================================================
+   v4 - Chế độ Admin/Khách & Quản lý chủ đề động
+   ========================================================================== */
+.btn-auth-trigger {
+  padding: 0 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn-text-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.form-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-inline-row .form-control {
+  flex: 1;
+  min-width: 0;
+}
+
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.category-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.category-row .form-control {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.category-row .btn-secondary,
+.category-row .btn-card-action {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  padding: 5px 8px;
+}
+
+/* Header gọn trên màn hình hẹp: cho phép xuống dòng thay vì tràn ngang */
+@media (max-width: 560px) {
+  .kbd-shortcut {
+    display: none;
+  }
+
+  .brand-subtitle,
+  .brand-badge {
+    display: none;
+  }
+
+  .header-container {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 6px;
+  }
+
+  .btn-auth-trigger {
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .btn-text-label {
+    display: none;
+  }
+}

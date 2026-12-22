@@ -1,4 +1,4 @@
-/* TNhan Garden v3 - Dữ liệu mẫu ban đầu (26 thẻ mẹo thực tế) */
+/* TNhan Garden v4 - Dữ liệu mẫu ban đầu (34 thẻ mẹo thực tế) */
 const DEFAULT_TIPS = [
   {
     id: "tip-excel-xlookup",
@@ -285,6 +285,94 @@ const DEFAULT_TIPS = [
     pinned: false,
     createdAt: 1704157200000,
     updatedAt: 1704157200000
+  },
+  {
+    id: "tip-win-sfc-dism",
+    title: "Sửa lỗi file hệ thống Windows (SFC & DISM)",
+    category: "Windows & Sự cố",
+    content: "Khi Windows báo lỗi hệ thống, thiếu DLL hoặc ứng dụng chạy không ổn định, chạy DISM để phục hồi kho component rồi SFC quét và sửa file hệ thống bị hỏng. Mở CMD/PowerShell quyền Admin.",
+    code: "DISM /Online /Cleanup-Image /RestoreHealth && sfc /scannow",
+    tags: ["Windows", "SFC", "DISM", "Sửa lỗi"],
+    pinned: false,
+    createdAt: 1704160800000,
+    updatedAt: 1704160800000
+  },
+  {
+    id: "tip-win-winsock-reset",
+    title: "Sửa lỗi không vào được mạng dù có Wi-Fi/dây (Reset Winsock & TCP/IP)",
+    category: "Windows & Sự cố",
+    content: "Khi kết nối mạng báo 'No internet' hoặc lỗi giao thức lạ, reset toàn bộ catalog Winsock và stack TCP/IP về mặc định. Bắt buộc khởi động lại máy sau khi chạy.",
+    code: "netsh winsock reset && netsh int ip reset && ipconfig /flushdns",
+    tags: ["Windows", "Winsock", "Mạng", "Sửa lỗi"],
+    pinned: false,
+    createdAt: 1704164400000,
+    updatedAt: 1704164400000
+  },
+  {
+    id: "tip-win-explorer-restart",
+    title: "Sửa lỗi màn hình trắng / treo thanh Taskbar (Restart Explorer)",
+    category: "Windows & Sự cố",
+    content: "Khi màn hình nền trắng, thanh taskbar đơ hoặc click phải không ăn, khởi động lại tiến trình Explorer để tải lại shell đồ họa mà không cần reboot máy.",
+    code: "taskkill /f /im explorer.exe && start explorer.exe",
+    tags: ["Windows", "Explorer", "Taskbar", "Sửa lỗi"],
+    pinned: false,
+    createdAt: 1704168000000,
+    updatedAt: 1704168000000
+  },
+  {
+    id: "tip-win-wuauserv-reset",
+    title: "Sửa lỗi Windows Update bị kẹt tải hoặc báo lỗi dịch vụ",
+    category: "Windows & Sự cố",
+    content: "Dừng dịch vụ Windows Update và Background Intelligent Transfer, xóa sạch thư mục SoftwareDistribution chứa gói tải lỗi rồi khởi động lại dịch vụ. Chạy PowerShell quyền Admin.",
+    code: "Stop-Service wuauserv, bits -Force; Remove-Item \"$env:SystemRoot\\SoftwareDistribution\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Start-Service wuauserv, bits",
+    tags: ["Windows", "Windows Update", "PowerShell", "Sửa lỗi"],
+    pinned: false,
+    createdAt: 1704171600000,
+    updatedAt: 1704171600000
+  },
+  {
+    id: "tip-win-chkdsk",
+    title: "Kiểm tra & sửa lỗi ổ cứng logic khi máy hay treo (CHKDSK)",
+    category: "Windows & Sự cố",
+    content: "Quét kiểm tra lỗi hệ thống file trên ổ đĩa. Tham số /scan cho phép quét online an toàn mà không cần khóa ổ hay khởi động lại máy.",
+    code: "chkdsk C: /scan",
+    tags: ["Windows", "CHKDSK", "Ổ đĩa", "Sửa lỗi"],
+    pinned: false,
+    createdAt: 1704175200000,
+    updatedAt: 1704175200000
+  },
+  {
+    id: "tip-win-disk-cleanup",
+    title: "Xóa sạch bộ nhớ tạm & file rác Windows an toàn (Disk Cleanup)",
+    category: "Windows & Sự cố",
+    content: "Giải phóng dung lượng ổ đĩa bằng công cụ dọn rác tích hợp: file tạm, thumbnail, log cũ, Windows Update cache. /sageset:1 mở màn hình chọn mục cần dọn.",
+    code: "cleanmgr /sageset:1   (hoặc Win + R → %temp%)",
+    tags: ["Windows", "Dọn rác", "Disk Cleanup", "Dung lượng"],
+    pinned: false,
+    createdAt: 1704178800000,
+    updatedAt: 1704178800000
+  },
+  {
+    id: "tip-printer-lan-troubleshoot",
+    title: "Sửa lỗi kẹt bản in / chia sẻ máy in mạng LAN (Win 10/11)",
+    category: "Máy in & Mạng",
+    content: "Quy trình xử lý máy in dùng chung qua LAN: kiểm tra dịch vụ Print Spooler đang chạy, gỡ driver hỏng bằng printui, và rà soát quyền truy cập trên thư mục chia sẻ máy in.",
+    code: "printui /s /t2   ➔  kiểm tra Spooler  ➔  quyền Share/NTFS",
+    tags: ["Máy in", "LAN", "Driver", "Chia sẻ"],
+    pinned: false,
+    createdAt: 1704182400000,
+    updatedAt: 1704182400000
+  },
+  {
+    id: "tip-excel-safe-open",
+    title: "Sửa lỗi Excel mở file báo lỗi nội dung hoặc treo Add-in",
+    category: "Excel & Office",
+    content: "Khi Excel báo 'We found a problem with some content' hoặc đơ do Add-in, mở Safe Mode để loại trừ xung đột. Nếu file lỗi XML bên trong, dùng bản sao kiểm tra (Open and Repair) để dọn.",
+    code: "excel /safe   ➔  File > Open > Open and Repair",
+    tags: ["Excel", "Safe Mode", "Add-in", "Sửa file"],
+    pinned: false,
+    createdAt: 1704186000000,
+    updatedAt: 1704186000000
   }
 ];
 

@@ -55,6 +55,31 @@
   let btnConfirmOk;
   let confirmCallback = null;
 
+  // Chế độ Admin / Khách
+  let isAdminMode = false;
+  const ADMIN_HASH_KEY = 'tnhan_garden_v1_admin_hash';
+  const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
+  let authMode = 'login'; // 'login' | 'setup' | 'change'
+
+  // Nút & Dialog Admin
+  let btnHeaderAuth;
+  let btnHeaderCategories;
+  let authButtonLabel;
+  let authDialog;
+  let authDialogTitle;
+  let authDialogNote;
+  let authPassword;
+  let authPasswordConfirm;
+  let authConfirmGroup;
+  let btnAuthCancel;
+  let btnAuthSubmit;
+  let categoryDialog;
+  let newCategoryName;
+  let btnAddCategory;
+  let categoryListEl;
+  let btnChangePassword;
+  let btnDoneCategories;
+
   /* ==========================================================================
      Hệ thống thông báo Toast nổi
      ========================================================================== */
@@ -207,6 +232,11 @@
     const counts = window.GardenStore.getCategoryCounts();
     const categories = ['Tất cả', 'Đã ghim', ...window.GardenStore.getCategories()];
 
+    // Nếu chủ đề đang chọn bị xóa, quay về "Tất cả"
+    if (!categories.includes(currentCategory)) {
+      currentCategory = 'Tất cả';
+    }
+
     categories.forEach((cat) => {
       const pill = document.createElement('button');
       pill.type = 'button';
@@ -287,25 +317,29 @@
         catBadge.classList.add('badge-cat-life');
       }
 
-      const topActions = document.createElement('div');
-      topActions.className = 'card-top-actions';
+      if (isAdminMode) {
+        const topActions = document.createElement('div');
+        topActions.className = 'card-top-actions';
 
-      const pinBtn = document.createElement('button');
-      pinBtn.type = 'button';
-      pinBtn.className = 'btn-pin' + (note.pinned ? ' is-pinned' : '');
-      pinBtn.title = note.pinned ? 'Bỏ ghim thẻ này' : 'Ghim thẻ này lên đầu';
-      pinBtn.setAttribute('aria-label', note.pinned ? 'Bỏ ghim' : 'Ghim thẻ');
-      pinBtn.textContent = note.pinned ? '📌' : '📍';
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'btn-pin' + (note.pinned ? ' is-pinned' : '');
+        pinBtn.title = note.pinned ? 'Bỏ ghim thẻ này' : 'Ghim thẻ này lên đầu';
+        pinBtn.setAttribute('aria-label', note.pinned ? 'Bỏ ghim' : 'Ghim thẻ');
+        pinBtn.textContent = note.pinned ? '📌' : '📍';
 
-      pinBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        window.GardenStore.togglePin(note.id);
-        showToast(note.pinned ? 'Đã bỏ ghim' : 'Đã ghim thẻ lên đầu', 'success');
-      });
+        pinBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.GardenStore.togglePin(note.id);
+          showToast(note.pinned ? 'Đã bỏ ghim' : 'Đã ghim thẻ lên đầu', 'success');
+        });
 
-      topActions.appendChild(pinBtn);
-      topRow.appendChild(catBadge);
-      topRow.appendChild(topActions);
+        topActions.appendChild(pinBtn);
+        topRow.appendChild(catBadge);
+        topRow.appendChild(topActions);
+      } else {
+        topRow.appendChild(catBadge);
+      }
 
       // 2. Tiêu đề
       const titleEl = document.createElement('h2');
@@ -373,42 +407,44 @@
         card.appendChild(tagsWrapper);
       }
 
-      // 6. Chân thẻ - Nút hành động Sửa & Xóa
-      const footerEl = document.createElement('div');
-      footerEl.className = 'card-footer';
+      // 6. Chân thẻ - Nút hành động Sửa & Xóa (chỉ chế độ Admin)
+      if (isAdminMode) {
+        const footerEl = document.createElement('div');
+        footerEl.className = 'card-footer';
 
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'btn-card-action';
-      editBtn.textContent = 'Sửa';
-      editBtn.title = 'Chỉnh sửa thẻ này';
-      editBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openEditNoteModal(note);
-      });
-
-      const deleteBtn = document.createElement('button');
-      deleteBtn.type = 'button';
-      deleteBtn.className = 'btn-card-action btn-card-delete';
-      deleteBtn.textContent = 'Xóa';
-      deleteBtn.title = 'Xóa thẻ ghi chú này';
-      deleteBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showConfirm({
-          title: 'Xóa thẻ ghi chú',
-          message: `Bạn có chắc chắn muốn xóa thẻ "${note.title}" không? Thao tác này không thể hoàn tác.`,
-          okText: 'Xóa ngay',
-          isDanger: true,
-          onConfirm: () => {
-            window.GardenStore.deleteNote(note.id);
-            showToast('Đã xóa thẻ ghi chú', 'success');
-          }
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn-card-action';
+        editBtn.textContent = 'Sửa';
+        editBtn.title = 'Chỉnh sửa thẻ này';
+        editBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openEditNoteModal(note);
         });
-      });
 
-      footerEl.appendChild(editBtn);
-      footerEl.appendChild(deleteBtn);
-      card.appendChild(footerEl);
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'btn-card-action btn-card-delete';
+        deleteBtn.textContent = 'Xóa';
+        deleteBtn.title = 'Xóa thẻ ghi chú này';
+        deleteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showConfirm({
+            title: 'Xóa thẻ ghi chú',
+            message: `Bạn có chắc chắn muốn xóa thẻ "${note.title}" không? Thao tác này không thể hoàn tác.`,
+            okText: 'Xóa ngay',
+            isDanger: true,
+            onConfirm: () => {
+              window.GardenStore.deleteNote(note.id);
+              showToast('Đã xóa thẻ ghi chú', 'success');
+            }
+          });
+        });
+
+        footerEl.appendChild(editBtn);
+        footerEl.appendChild(deleteBtn);
+        card.appendChild(footerEl);
+      }
 
       notesGridEl.appendChild(card);
     });
@@ -503,10 +539,12 @@
     noteForm.reset();
     formNoteId.value = '';
     noteDialogTitle.textContent = 'Thêm ghi chú mới';
-    if (currentCategory !== 'Tất cả' && currentCategory !== 'Đã ghim') {
+    if (currentCategory !== 'Tất cả' && currentCategory !== 'Đã ghim' &&
+        window.GardenStore.getCategories().includes(currentCategory)) {
       formNoteCategory.value = currentCategory;
     } else {
-      formNoteCategory.value = 'Excel & Office';
+      const cats = window.GardenStore.getCategories();
+      formNoteCategory.value = cats.length > 0 ? cats[0] : '';
     }
     openDialog(noteDialog);
     setTimeout(() => {
@@ -631,6 +669,268 @@
   }
 
   /* ==========================================================================
+     Chế độ Admin / Khách - Xác thực WebCrypto SHA-256 + salt
+     ========================================================================== */
+  async function sha256Hex(text) {
+    if (!window.crypto || !window.crypto.subtle || typeof window.crypto.subtle.digest !== 'function') {
+      throw new Error('Trình duyệt không hỗ trợ WebCrypto (cần HTTPS hoặc localhost).');
+    }
+    const data = new TextEncoder().encode(text);
+    const digest = await window.crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function getStoredAdminHash() {
+    const raw = localStorage.getItem(ADMIN_HASH_KEY);
+    if (!raw) return null;
+    const idx = raw.indexOf(':');
+    if (idx <= 0) return null;
+    return { salt: raw.slice(0, idx), hash: raw.slice(idx + 1) };
+  }
+
+  function randomSaltHex() {
+    const arr = new Uint8Array(16);
+    window.crypto.getRandomValues(arr);
+    return Array.from(arr)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function openAuthDialog(mode) {
+    authMode = mode;
+    const isSetup = mode === 'setup';
+    const isChange = mode === 'change';
+
+    authDialogTitle.textContent = isSetup
+      ? 'Thiết lập mật khẩu Admin'
+      : isChange
+        ? 'Đổi mật khẩu Admin'
+        : 'Đăng nhập Admin';
+
+    authDialogNote.classList.toggle('hidden', !(isSetup || isChange));
+    authConfirmGroup.classList.toggle('hidden', mode === 'login');
+
+    authPassword.value = '';
+    authPasswordConfirm.value = '';
+
+    btnAuthSubmit.textContent = mode === 'login'
+      ? 'Đăng nhập'
+      : isSetup
+        ? 'Tạo & Đăng nhập'
+        : 'Đổi mật khẩu';
+
+    openDialog(authDialog);
+    setTimeout(() => authPassword.focus(), 50);
+  }
+
+  async function handleAuthSubmit() {
+    const pw = authPassword.value;
+    if (!pw) {
+      showToast('Vui lòng nhập mật khẩu!', 'error');
+      authPassword.focus();
+      return;
+    }
+    if (pw.length < 4) {
+      showToast('Mật khẩu tối thiểu 4 ký tự!', 'error');
+      return;
+    }
+    if (authMode !== 'login' && pw !== authPasswordConfirm.value) {
+      showToast('Mật khẩu nhập lại không khớp!', 'error');
+      authPasswordConfirm.focus();
+      return;
+    }
+
+    try {
+      if (authMode === 'login') {
+        const stored = getStoredAdminHash();
+        if (!stored) {
+          openAuthDialog('setup');
+          return;
+        }
+        const computed = await sha256Hex(stored.salt + ':' + pw);
+        if (computed !== stored.hash) {
+          showToast('Sai mật khẩu Admin!', 'error');
+          authPassword.value = '';
+          authPassword.focus();
+          return;
+        }
+        isAdminMode = true;
+        closeDialog(authDialog);
+        applyAdminMode();
+        showToast('Đã đăng nhập chế độ Admin', 'success');
+      } else {
+        const salt = randomSaltHex();
+        const hash = await sha256Hex(salt + ':' + pw);
+        localStorage.setItem(ADMIN_HASH_KEY, salt + ':' + hash);
+
+        if (authMode === 'setup') {
+          isAdminMode = true;
+          closeDialog(authDialog);
+          applyAdminMode();
+          showToast('Đã tạo mật khẩu Admin & đăng nhập', 'success');
+        } else {
+          closeDialog(authDialog);
+          showToast('Đã đổi mật khẩu Admin', 'success');
+        }
+      }
+    } catch (err) {
+      showToast('Lỗi xác thực: ' + err.message, 'error');
+    }
+  }
+
+  function handleAuthButtonClick() {
+    if (isAdminMode) {
+      isAdminMode = false;
+      applyAdminMode();
+      showToast('Đã chuyển về chế độ Khách (chỉ đọc)', 'normal');
+      return;
+    }
+    openAuthDialog(getStoredAdminHash() ? 'login' : 'setup');
+  }
+
+  function refreshAdminUI() {
+    const admin = isAdminMode;
+
+    if (btnHeaderAdd) btnHeaderAdd.classList.toggle('hidden', !admin);
+    if (btnHeaderBackup) btnHeaderBackup.classList.toggle('hidden', !admin);
+    if (btnHeaderCategories) btnHeaderCategories.classList.toggle('hidden', !admin);
+
+    const btnEmptyAdd = document.getElementById('btn-empty-add');
+    if (btnEmptyAdd) btnEmptyAdd.classList.toggle('hidden', !admin);
+
+    if (authButtonLabel) {
+      authButtonLabel.textContent = admin ? 'Admin' : 'Đăng nhập';
+    }
+    if (btnHeaderAuth) {
+      btnHeaderAuth.title = admin ? 'Admin (bấm để đăng xuất)' : 'Đăng nhập chế độ Admin';
+      btnHeaderAuth.setAttribute('aria-label', admin ? 'Đăng xuất Admin' : 'Đăng nhập Admin');
+    }
+  }
+
+  function applyAdminMode() {
+    window.GardenStore.setAdminMode(isAdminMode);
+    refreshAdminUI();
+    populateCategorySelect();
+    renderFilterBar();
+    renderNotes();
+  }
+
+  /* ==========================================================================
+     Quản lý chủ đề động
+     ========================================================================== */
+  function populateCategorySelect() {
+    if (!formNoteCategory) return;
+    while (formNoteCategory.firstChild) {
+      formNoteCategory.removeChild(formNoteCategory.firstChild);
+    }
+    window.GardenStore.getCategories().forEach((cat) => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      formNoteCategory.appendChild(opt);
+    });
+  }
+
+  function openCategoryDialog() {
+    if (!isAdminMode) {
+      showToast('Chỉ chế độ Admin mới quản lý được chủ đề', 'error');
+      return;
+    }
+    renderCategoryList();
+    openDialog(categoryDialog);
+  }
+
+  function renderCategoryList() {
+    if (!categoryListEl) return;
+    while (categoryListEl.firstChild) {
+      categoryListEl.removeChild(categoryListEl.firstChild);
+    }
+
+    const categories = window.GardenStore.getCategories();
+    const counts = window.GardenStore.getCategoryCounts();
+    const canDelete = categories.length > 1;
+
+    categories.forEach((cat) => {
+      const row = document.createElement('div');
+      row.className = 'category-row';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'form-control';
+      input.value = cat;
+      input.maxLength = 40;
+      input.setAttribute('aria-label', 'Tên chủ đề ' + cat);
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'btn-secondary';
+      renameBtn.textContent = 'Đổi tên';
+      renameBtn.addEventListener('click', () => {
+        const newName = input.value;
+        if (newName.trim() === cat) return;
+        const ok = window.GardenStore.renameCategory(cat, newName);
+        if (ok) {
+          showToast(`Đã đổi tên "${cat}" → "${newName.trim()}"`, 'success');
+          renderCategoryList();
+        } else {
+          showToast('Không thể đổi tên: tên trống hoặc đã tồn tại', 'error');
+        }
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-card-action btn-card-delete';
+      delBtn.textContent = 'Xóa';
+      delBtn.disabled = !canDelete;
+      delBtn.title = canDelete ? 'Xóa chủ đề này' : 'Phải còn ít nhất 1 chủ đề';
+      delBtn.addEventListener('click', () => {
+        const noteCount = counts[cat] || 0;
+        const fallback = categories.find((c) => c !== cat);
+        const doDelete = () => {
+          const ok = window.GardenStore.deleteCategory(cat);
+          if (ok) {
+            if (currentCategory === cat) currentCategory = 'Tất cả';
+            showToast(`Đã xóa chủ đề "${cat}"`, 'success');
+            renderCategoryList();
+          } else {
+            showToast('Không thể xóa chủ đề này', 'error');
+          }
+        };
+
+        if (noteCount > 0) {
+          showConfirm({
+            title: 'Xóa chủ đề',
+            message: `Chủ đề "${cat}" đang có ${noteCount} thẻ ghi chú. Các thẻ sẽ được chuyển về chủ đề "${fallback}" (không bị mất). Tiếp tục xóa?`,
+            okText: 'Xóa chủ đề',
+            isDanger: true,
+            onConfirm: doDelete
+          });
+        } else {
+          doDelete();
+        }
+      });
+
+      row.appendChild(input);
+      row.appendChild(renameBtn);
+      row.appendChild(delBtn);
+      categoryListEl.appendChild(row);
+    });
+  }
+
+  function handleAddCategory() {
+    const ok = window.GardenStore.addCategory(newCategoryName.value);
+    if (ok) {
+      newCategoryName.value = '';
+      renderCategoryList();
+      showToast('Đã thêm chủ đề mới', 'success');
+    } else {
+      showToast('Không thể thêm: tên trống hoặc đã tồn tại', 'error');
+    }
+  }
+
+  /* ==========================================================================
      Tiện ích mở / đóng dialog an toàn
      ========================================================================== */
   function openDialog(dialogEl) {
@@ -719,6 +1019,25 @@
     confirmDialogMessage = document.getElementById('confirm-dialog-message');
     btnConfirmCancel = document.getElementById('btn-confirm-cancel');
     btnConfirmOk = document.getElementById('btn-confirm-ok');
+
+    // Admin & Category elements
+    btnHeaderAuth = document.getElementById('btn-header-auth');
+    btnHeaderCategories = document.getElementById('btn-header-categories');
+    authButtonLabel = document.getElementById('auth-button-label');
+    authDialog = document.getElementById('auth-dialog');
+    authDialogTitle = document.getElementById('auth-dialog-title');
+    authDialogNote = document.getElementById('auth-dialog-note');
+    authPassword = document.getElementById('auth-password');
+    authPasswordConfirm = document.getElementById('auth-password-confirm');
+    authConfirmGroup = document.getElementById('auth-confirm-group');
+    btnAuthCancel = document.getElementById('btn-auth-cancel');
+    btnAuthSubmit = document.getElementById('btn-auth-submit');
+    categoryDialog = document.getElementById('category-dialog');
+    newCategoryName = document.getElementById('new-category-name');
+    btnAddCategory = document.getElementById('btn-add-category');
+    categoryListEl = document.getElementById('category-list');
+    btnChangePassword = document.getElementById('btn-change-password');
+    btnDoneCategories = document.getElementById('btn-done-categories');
 
     // 2. Khởi tạo Theme & Font Size
     initTheme();
@@ -838,8 +1157,52 @@
       btnRestoreDefaults.addEventListener('click', handleRestoreDefaults);
     }
 
+    // Nút Đăng nhập / Đăng xuất Admin
+    if (btnHeaderAuth) {
+      btnHeaderAuth.addEventListener('click', handleAuthButtonClick);
+    }
+
+    const btnCloseAuth = document.getElementById('btn-close-auth');
+    if (btnCloseAuth) btnCloseAuth.addEventListener('click', () => closeDialog(authDialog));
+    if (btnAuthCancel) btnAuthCancel.addEventListener('click', () => closeDialog(authDialog));
+    if (btnAuthSubmit) {
+      btnAuthSubmit.addEventListener('click', handleAuthSubmit);
+    }
+    if (authPassword) {
+      authPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleAuthSubmit();
+      });
+    }
+    if (authPasswordConfirm) {
+      authPasswordConfirm.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleAuthSubmit();
+      });
+    }
+
+    // Nút Quản lý chủ đề (Admin)
+    if (btnHeaderCategories) {
+      btnHeaderCategories.addEventListener('click', openCategoryDialog);
+    }
+    const btnCloseCategories = document.getElementById('btn-close-categories');
+    if (btnCloseCategories) btnCloseCategories.addEventListener('click', () => closeDialog(categoryDialog));
+    if (btnDoneCategories) btnDoneCategories.addEventListener('click', () => closeDialog(categoryDialog));
+    if (btnAddCategory) {
+      btnAddCategory.addEventListener('click', handleAddCategory);
+    }
+    if (newCategoryName) {
+      newCategoryName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleAddCategory();
+      });
+    }
+    if (btnChangePassword) {
+      btnChangePassword.addEventListener('click', () => {
+        closeDialog(categoryDialog);
+        openAuthDialog('change');
+      });
+    }
+
     // Đóng dialog khi bấm ra ngoài phần backdrop
-    [noteDialog, backupDialog, guideDialog].forEach((d) => {
+    [noteDialog, backupDialog, guideDialog, authDialog, categoryDialog].forEach((d) => {
       if (d) {
         d.addEventListener('click', (e) => {
           const rect = d.getBoundingClientRect();
@@ -856,9 +1219,9 @@
       }
     });
 
-    // 6. Render dữ liệu ban đầu
-    renderFilterBar();
-    renderNotes();
+    // 6. Khôi phục phiên Admin (nếu còn) rồi render dữ liệu ban đầu
+    isAdminMode = window.GardenStore.restoreAdminSession();
+    applyAdminMode();
 
     // 7. Đăng ký Service Worker
     registerServiceWorker();
