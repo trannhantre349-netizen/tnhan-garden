@@ -385,11 +385,27 @@ a {
   gap: 8px;
   margin-bottom: 14px;
   padding: 6px 4px;
+  flex-wrap: wrap;
+}
+
+.status-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .status-info {
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+.sort-select {
+  width: auto;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 0.8rem;
 }
 
 .status-search-badge {
@@ -1082,6 +1098,54 @@ dialog::backdrop {
 .toast-error {
   border-color: var(--accent-red);
   color: #fca5a5;
+}
+
+/* ==========================================================================
+   v5 - Footer liên kết hệ sinh thái & chip lọc tag
+   ========================================================================== */
+.app-footer {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 14px 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.app-footer .footer-label {
+  font-weight: 600;
+}
+
+.app-footer a {
+  color: var(--accent-blue);
+  text-decoration: none;
+}
+
+.app-footer a:hover {
+  text-decoration: underline;
+}
+
+/* Chip lọc tag trên thanh trạng thái */
+.status-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-purple-bg);
+  color: var(--accent-purple);
+  border: 1px solid var(--accent-purple);
+  white-space: nowrap;
+}
+
+.status-tag-badge .status-clear-tag {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 2px;
 }
 
 /* ==========================================================================

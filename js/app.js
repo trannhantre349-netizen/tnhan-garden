@@ -5,6 +5,8 @@
   // Biến trạng thái UI
   let currentCategory = 'Tất cả';
   let activeSearchQuery = '';
+  let activeTagFilter = '';
+  let sortMode = 'newest';
 
   // Khởi tạo các phần tử DOM chính
   let categoryFilterListEl;
@@ -12,6 +14,7 @@
   let emptyStateEl;
   let statusInfoEl;
   let statusFilterBadgeWrapEl;
+  let sortSelectEl;
   let toastContainerEl;
 
   // Dialogs
@@ -276,16 +279,27 @@
       notesGridEl.removeChild(notesGridEl.firstChild);
     }
 
-    const notes = window.GardenStore.filterNotes(currentCategory, activeSearchQuery);
+    let notes = window.GardenStore.filterNotes(currentCategory, activeSearchQuery);
+
+    // Lọc theo tag chính xác (bấm vào #tag trên thẻ)
+    if (activeTagFilter) {
+      const tagNeedle = activeTagFilter.toLowerCase();
+      notes = notes.filter((n) =>
+        (n.tags || []).some((t) => String(t).trim().toLowerCase() === tagNeedle)
+      );
+    }
+
+    notes = applyNoteSort(notes);
 
     // Cập nhật thanh trạng thái
-    if (activeSearchQuery) {
+    if (activeTagFilter) {
+      statusInfoEl.textContent = `Đang lọc tag #${activeTagFilter} (${notes.length} thẻ)`;
+    } else if (activeSearchQuery) {
       statusInfoEl.textContent = `Tìm thấy ${notes.length} thẻ theo từ khóa: "${activeSearchQuery}"`;
-      renderSearchClearBadge();
     } else {
       statusInfoEl.textContent = `Đang hiển thị: ${currentCategory} (${notes.length} thẻ)`;
-      clearSearchBadge();
     }
+    renderStatusBadges();
 
     if (notes.length === 0) {
       emptyStateEl.classList.remove('hidden');
@@ -397,7 +411,7 @@
 
           tagSpan.addEventListener('click', (e) => {
             e.stopPropagation();
-            activeSearchQuery = tagText;
+            activeTagFilter = tagText;
             renderNotes();
           });
 
@@ -498,37 +512,72 @@
   }
 
   /* ==========================================================================
-     Hiển thị / Hủy thẻ xóa từ khóa tìm kiếm
+     Sắp xếp thẻ: Đã ghim luôn lên đầu, sau đó theo tiêu chí chọn
      ========================================================================== */
-  function renderSearchClearBadge() {
+  function applyNoteSort(list) {
+    const sorted = [...list];
+    if (sortMode === 'oldest') {
+      sorted.sort((a, b) => (a.updatedAt || a.createdAt || 0) - (b.updatedAt || b.createdAt || 0));
+    } else if (sortMode === 'title') {
+      sorted.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'));
+    }
+    // 'newest' giữ nguyên thứ tự từ store (mới cập nhật trước)
+
+    const pinned = sorted.filter((n) => Boolean(n.pinned));
+    const normal = sorted.filter((n) => !n.pinned);
+    return pinned.concat(normal);
+  }
+
+  /* ==========================================================================
+     Hiển thị / Hủy chip lọc trên thanh trạng thái (từ khóa & tag)
+     ========================================================================== */
+  function renderStatusBadges() {
     while (statusFilterBadgeWrapEl.firstChild) {
       statusFilterBadgeWrapEl.removeChild(statusFilterBadgeWrapEl.firstChild);
     }
 
-    const badge = document.createElement('div');
-    badge.className = 'status-search-badge';
+    if (activeSearchQuery) {
+      const badge = document.createElement('div');
+      badge.className = 'status-search-badge';
 
-    const textSpan = document.createElement('span');
-    textSpan.textContent = `Lọc: ${activeSearchQuery}`;
+      const textSpan = document.createElement('span');
+      textSpan.textContent = `Lọc: ${activeSearchQuery}`;
 
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.className = 'status-clear-search';
-    clearBtn.textContent = '✕';
-    clearBtn.title = 'Hủy bộ lọc tìm kiếm';
-    clearBtn.addEventListener('click', () => {
-      activeSearchQuery = '';
-      renderNotes();
-    });
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'status-clear-search';
+      clearBtn.textContent = '✕';
+      clearBtn.title = 'Hủy bộ lọc tìm kiếm';
+      clearBtn.addEventListener('click', () => {
+        activeSearchQuery = '';
+        renderNotes();
+      });
 
-    badge.appendChild(textSpan);
-    badge.appendChild(clearBtn);
-    statusFilterBadgeWrapEl.appendChild(badge);
-  }
+      badge.appendChild(textSpan);
+      badge.appendChild(clearBtn);
+      statusFilterBadgeWrapEl.appendChild(badge);
+    }
 
-  function clearSearchBadge() {
-    while (statusFilterBadgeWrapEl.firstChild) {
-      statusFilterBadgeWrapEl.removeChild(statusFilterBadgeWrapEl.firstChild);
+    if (activeTagFilter) {
+      const badge = document.createElement('div');
+      badge.className = 'status-tag-badge';
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = `Đang lọc tag: #${activeTagFilter}`;
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'status-clear-tag';
+      clearBtn.textContent = '×';
+      clearBtn.title = 'Bỏ lọc theo tag';
+      clearBtn.addEventListener('click', () => {
+        activeTagFilter = '';
+        renderNotes();
+      });
+
+      badge.appendChild(textSpan);
+      badge.appendChild(clearBtn);
+      statusFilterBadgeWrapEl.appendChild(badge);
     }
   }
 
@@ -978,6 +1027,7 @@
     emptyStateEl = document.getElementById('empty-state');
     statusInfoEl = document.getElementById('status-info');
     statusFilterBadgeWrapEl = document.getElementById('status-filter-badge-wrap');
+    sortSelectEl = document.getElementById('sort-select');
     toastContainerEl = document.getElementById('toast-container');
 
     // Dialogs
@@ -1052,6 +1102,7 @@
           renderFilterBar();
         }
         activeSearchQuery = '';
+        activeTagFilter = '';
         renderNotes();
 
         setTimeout(() => {
@@ -1072,6 +1123,14 @@
       renderFilterBar();
       renderNotes();
     });
+
+    // Select sắp xếp (dùng chung cho Khách & Admin)
+    if (sortSelectEl) {
+      sortSelectEl.addEventListener('change', () => {
+        sortMode = sortSelectEl.value || 'newest';
+        renderNotes();
+      });
+    }
 
     // 5. Gắn sự kiện các nút Header
     if (btnHeaderSearch) {

@@ -112,7 +112,14 @@
   <!-- Vùng nội dung chính -->
   <main class="main-container">
     <div class="status-bar">
-      <div id="status-info" class="status-info">Đang hiển thị toàn bộ thẻ</div>
+      <div class="status-left">
+        <div id="status-info" class="status-info">Đang hiển thị toàn bộ thẻ</div>
+        <select id="sort-select" class="form-control sort-select" aria-label="Sắp xếp thẻ ghi chú">
+          <option value="newest" selected>Mới nhất</option>
+          <option value="oldest">Cũ nhất</option>
+          <option value="title">Tiêu đề A–Z</option>
+        </select>
+      </div>
       <div id="status-filter-badge-wrap"></div>
     </div>
 
@@ -129,6 +136,15 @@
       <button type="button" id="btn-empty-add" class="btn-primary hidden">Thêm mẹo mới</button>
     </div>
   </main>
+
+  <!-- Liên kết chéo hệ sinh thái TNhan (GitHub Pages) -->
+  <footer class="app-footer">
+    <span class="footer-label">Hệ sinh thái TNhan:</span>
+    <a href="https://trannhantre349-netizen.github.io/tnhan-office/" target="_blank" rel="noopener noreferrer">TNhan Office</a>
+    <a href="https://trannhantre349-netizen.github.io/tnhan-pdf/" target="_blank" rel="noopener noreferrer">TNhan PDF</a>
+    <a href="https://trannhantre349-netizen.github.io/tnhan-rescue/" target="_blank" rel="noopener noreferrer">TNhan Rescue</a>
+    <a href="https://trannhantre349-netizen.github.io/tnhan-lich/" target="_blank" rel="noopener noreferrer">TNhan Lịch</a>
+  </footer>
 
   <!-- ========================================================================
        MODAL 1: TÌM KIẾM NHANH (Ctrl + K)

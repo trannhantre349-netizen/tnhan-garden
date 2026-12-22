@@ -2,6 +2,20 @@
 (function (window) {
   'use strict';
 
+  // Chuẩn hóa chuỗi: bỏ dấu tiếng Việt, chữ thường, trim — để gõ không dấu vẫn khớp
+  function normalizeText(str) {
+    if (!str || typeof str !== 'string') return '';
+    return str
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+
   class GardenSearch {
     constructor() {
       this.dialog = null;
@@ -105,28 +119,25 @@
     performSearch(rawQuery) {
       const query = (rawQuery || '').trim();
       const allNotes = window.GardenStore.getAll();
-      const removeDiacritics = window.GardenHelper.removeDiacritics;
 
       let results = [];
       if (!query) {
         // Nếu chưa nhập gì, hiển thị danh sách mới nhất hoặc ghim
         results = window.GardenStore.filterNotes('Tất cả', '');
       } else {
-        const queryNorm = removeDiacritics(query);
+        const queryNorm = normalizeText(query);
+        // So khớp theo token: mọi từ khóa phải xuất hiện trong tổng hợp các trường
+        const tokens = queryNorm.split(' ').filter((t) => t.length > 0);
         results = allNotes.filter((note) => {
-          const titleNorm = removeDiacritics(note.title);
-          const contentNorm = removeDiacritics(note.content);
-          const codeNorm = removeDiacritics(note.code);
-          const tagsNorm = (note.tags || []).map(removeDiacritics).join(' ');
-          const catNorm = removeDiacritics(note.category);
+          const haystack = [
+            normalizeText(note.title),
+            normalizeText(note.content),
+            normalizeText(note.code),
+            (note.tags || []).map(normalizeText).join(' '),
+            normalizeText(note.category)
+          ].join(' ');
 
-          return (
-            titleNorm.includes(queryNorm) ||
-            contentNorm.includes(queryNorm) ||
-            codeNorm.includes(queryNorm) ||
-            tagsNorm.includes(queryNorm) ||
-            catNorm.includes(queryNorm)
-          );
+          return tokens.every((token) => haystack.includes(token));
         });
       }
 

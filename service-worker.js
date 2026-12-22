@@ -1,5 +1,5 @@
 /* TNhan Garden v1 - Service Worker */
-const CACHE_NAME = 'tnhan-garden-v4';
+const CACHE_NAME = 'tnhan-garden-v5';
 
 const ASSETS = [
   './',
@@ -37,6 +37,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') {
+    return;
+  }
+
+  // Bỏ qua sớm mọi request không phải http(s): chrome-extension://, moz-extension://, data:, blob:...
+  // tránh lỗi đỏ trên Console do Service Worker can thiệp vào tài nguyên của extension trình duyệt
+  if (!event.request.url.startsWith('http')) {
     return;
   }
 
