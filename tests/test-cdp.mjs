@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v9';
+const EXPECTED_CACHE = 'tnhan-garden-v10';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -561,6 +561,149 @@ report(readerClosed === true, 'Reader Mode đóng bằng phím Esc');
 
 // Dọn note test
 await ev(`window.GardenStore.setAdminMode(true); window.GardenStore.deleteNote(window.__testMdId); window.GardenStore.setAdminMode(false);`);
+
+// 6d. (v10) Quick Launch Bar + URL sanitize + Bulk Actions
+const ql = await ev(`(() => {
+  const links = [...document.querySelectorAll('.quick-launch a.ql-pill')];
+  return {
+    count: links.length,
+    hrefs: links.map((a) => a.getAttribute('href')),
+    bulkToggleHidden: document.getElementById('btn-bulk-toggle').classList.contains('hidden'),
+    bulkBarHidden: document.getElementById('bulk-bar').classList.contains('hidden')
+  };
+})()`);
+report(ql.count === 4 && ql.hrefs.every((h) => h.includes('trannhantre349-netizen.github.io/tnhan-')),
+  `Quick Launch Bar đủ 4 link TNhan (${ql.count})`);
+report(ql.bulkToggleHidden === true && ql.bulkBarHidden === true,
+  'Chế độ Khách: nút "Chọn nhiều" và thanh bulk bị ẩn');
+
+// URL sanitize ở tầng store: chặn javascript:/data:, giữ http/https
+const urlSan = await ev(`(() => {
+  window.GardenStore.setAdminMode(true);
+  const bad = window.GardenStore.addNote({ title: '__TEST_URL_BAD__', category: 'Đời sống', url: 'javascript:alert(1)' });
+  const bad2 = window.GardenStore.addNote({ title: '__TEST_URL_BAD2__', category: 'Đời sống', url: 'data:text/html,x' });
+  const good = window.GardenStore.addNote({ title: '__TEST_URL_GOOD__', category: 'Đời sống', url: 'https://example.com/page' });
+  const res = {
+    badUrl: bad && bad.url,
+    bad2Url: bad2 && bad2.url,
+    goodUrl: good && good.url,
+    goodId: good && good.id
+  };
+  window.GardenStore.setAdminMode(false);
+  return res;
+})()`);
+report(urlSan.badUrl === '' && urlSan.bad2Url === '',
+  `Store chặn URL javascript:/data: (bad='${urlSan.badUrl}', bad2='${urlSan.bad2Url}')`);
+report(urlSan.goodUrl === 'https://example.com/page', 'Store giữ URL https:// hợp lệ');
+
+// Render nút Mở liên kết trên thẻ (có & không có code)
+await ev(`(() => {
+  window.GardenStore.setAdminMode(true);
+  window.GardenStore.addNote({
+    title: '__TEST_LINK_ONLY__', category: 'Đời sống',
+    url: 'https://example.com/a', content: 'chi test link'
+  });
+  window.GardenStore.addNote({
+    title: '__TEST_LINK_CODE__', category: 'Đời sống',
+    url: 'http://example.com/b', code: 'echo hi'
+  });
+  window.GardenStore.setAdminMode(false);
+})()`);
+await new Promise((r) => setTimeout(r, 200));
+const linkRender = await ev(`(() => {
+  const out = {};
+  const all = window.GardenStore.getAll();
+  const only = all.find((n) => n.title === '__TEST_LINK_ONLY__');
+  const withCode = all.find((n) => n.title === '__TEST_LINK_CODE__');
+  const c1 = document.getElementById('note-' + only.id);
+  const c2 = document.getElementById('note-' + withCode.id);
+  const a1 = c1 && c1.querySelector('.note-link-open');
+  const a2 = c2 && c2.querySelector('.code-link-row .note-link-open');
+  out.onlyOk = !!(a1 && a1.getAttribute('href') === 'https://example.com/a' &&
+                 a1.getAttribute('rel') === 'noopener noreferrer');
+  out.codeOk = !!a2;
+  out.noPreEmpty = !(c1.querySelector('.code-wrapper'));
+  return out;
+})()`);
+report(linkRender.onlyOk === true && linkRender.noPreEmpty === true,
+  'Thẻ chỉ có URL (không code) vẫn hiện nút "Mở liên kết", không render pre rỗng');
+report(linkRender.codeOk === true, 'Thẻ có code+URL: nút link nằm trong code-wrapper cạnh Sao chép');
+
+// Bulk Actions end-to-end: đăng nhập Admin thật -> Chọn nhiều -> đổi chủ đề -> xóa -> đăng xuất
+const bulkFlow = await ev(`(async () => {
+  const out = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Đăng nhập Admin (lần đầu = thiết lập mật khẩu)
+  document.getElementById('btn-header-auth').click();
+  await sleep(120);
+  document.getElementById('auth-password').value = 'testpass123';
+  document.getElementById('auth-password-confirm').value = 'testpass123';
+  document.getElementById('btn-auth-submit').click();
+  await sleep(400);
+  out.adminOn = !document.getElementById('btn-header-add').classList.contains('hidden');
+
+  // Bật Chọn nhiều
+  document.getElementById('btn-bulk-toggle').click();
+  await sleep(150);
+  out.checkboxes = document.querySelectorAll('.card-select input[type="checkbox"]').length;
+  out.bulkBarVisible = !document.getElementById('bulk-bar').classList.contains('hidden');
+
+  // Chọn tất cả thẻ đang hiển thị
+  document.getElementById('btn-bulk-all').click();
+  await sleep(150);
+  out.countText = document.getElementById('bulk-count').textContent;
+
+  // Chuyển chủ đề tất cả thẻ đã chọn
+  const sel = document.getElementById('bulk-category');
+  sel.value = 'Đời sống';
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  await sleep(200);
+  const all = window.GardenStore.getAll();
+  out.allLife = all.every((n) => n.category === 'Đời sống');
+
+  // Bỏ chọn -> tick 1 thẻ -> xóa đã chọn (confirm)
+  document.getElementById('btn-bulk-all').click();
+  await sleep(120);
+  const firstCb = document.querySelector('.card-select input[type="checkbox"]');
+  firstCb.click();
+  await sleep(120);
+  const before = window.GardenStore.getAll().length;
+  document.getElementById('btn-bulk-delete').click();
+  await sleep(150);
+  const confirmVisible = document.getElementById('confirm-dialog').open === true;
+  if (confirmVisible) document.getElementById('btn-confirm-ok').click();
+  await sleep(200);
+  out.deletedOne = (window.GardenStore.getAll().length === before - 1);
+
+  // Đăng xuất -> về Khách, tắt Chọn nhiều
+  document.getElementById('btn-header-auth').click();
+  await sleep(250);
+  out.guestAgain = document.getElementById('btn-header-add').classList.contains('hidden');
+  out.bulkToggleHiddenAfter = document.getElementById('btn-bulk-toggle').classList.contains('hidden');
+  out.bulkBarHiddenAfter = document.getElementById('bulk-bar').classList.contains('hidden');
+  out.noCheckbox = document.querySelectorAll('.card-select input[type="checkbox"]').length === 0;
+  return out;
+})()`);
+
+report(bulkFlow.adminOn === true, 'Bulk test: đăng nhập Admin (setup mật khẩu) thành công');
+report(bulkFlow.checkboxes > 0 && bulkFlow.bulkBarVisible === true,
+  `Bulk test: bật Chọn nhiều hiện ${bulkFlow.checkboxes} checkbox + thanh thao tác`);
+report(bulkFlow.countText && /đã chọn/.test(bulkFlow.countText),
+  `Bulk test: Chọn tất cả -> "${bulkFlow.countText}"`);
+report(bulkFlow.allLife === true, 'Bulk test: chuyển chủ đề hàng loạt áp dụng cho mọi thẻ đã chọn');
+report(bulkFlow.deletedOne === true, 'Bulk test: Xóa đã chọn xóa đúng 1 thẻ sau confirm');
+report(bulkFlow.guestAgain === true && bulkFlow.bulkToggleHiddenAfter === true &&
+       bulkFlow.bulkBarHiddenAfter === true && bulkFlow.noCheckbox === true,
+  'Bulk test: đăng xuất về Khách, tắt Chọn nhiều, ẩn checkbox');
+
+// Dọn các note test URL/link
+await ev(`(() => {
+  window.GardenStore.setAdminMode(true);
+  const titles = ['__TEST_URL_BAD__', '__TEST_URL_BAD2__', '__TEST_URL_GOOD__', '__TEST_LINK_ONLY__', '__TEST_LINK_CODE__'];
+  window.GardenStore.getAll().forEach((n) => { if (titles.includes(n.title)) window.GardenStore.deleteNote(n.id); });
+  window.GardenStore.setAdminMode(false);
+})()`);
 
 // 7. Không lỗi console / CSP / network
 await new Promise((r) => setTimeout(r, 800));

@@ -262,7 +262,22 @@
       return this.categories.includes(category) ? category : this.categories[0];
     }
 
-    addNote({ title, category, content, code, tags, pinned }) {
+    // Chỉ chấp nhận http:// hoặc https:// — chặn javascript:/data: chống XSS
+    _sanitizeUrl(url) {
+      const u = (url || '').trim();
+      if (!u) return '';
+      try {
+        const parsed = new URL(u);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return u;
+        }
+      } catch (err) {
+        // URL không hợp lệ
+      }
+      return '';
+    }
+
+    addNote({ title, category, content, code, tags, pinned, url }) {
       if (!this._admin) return null;
       const now = Date.now();
       const newNote = {
@@ -271,6 +286,7 @@
         category: this._resolveCategory(category),
         content: (content || '').trim(),
         code: (code || '').trim(),
+        url: this._sanitizeUrl(url),
         tags: Array.isArray(tags) ? tags : this._parseTags(tags),
         pinned: Boolean(pinned),
         createdAt: now,
@@ -299,6 +315,7 @@
           : current.category,
         content: fields.content !== undefined ? fields.content.trim() : current.content,
         code: fields.code !== undefined ? fields.code.trim() : current.code,
+        url: fields.url !== undefined ? this._sanitizeUrl(fields.url) : current.url,
         tags: fields.tags !== undefined
           ? (Array.isArray(fields.tags) ? fields.tags : this._parseTags(fields.tags))
           : current.tags,
@@ -310,6 +327,57 @@
       this._saveToStorage(this.notes);
       this._notify();
       return updatedNote;
+    }
+
+    /* ------------------------------------------------------------------
+       Thao tác hàng loạt (Bulk Actions) - chỉ Admin
+       ------------------------------------------------------------------ */
+    _bulkUpdate(ids, applyFn) {
+      if (!this._admin) return 0;
+      const idSet = new Set(Array.isArray(ids) ? ids : []);
+      if (idSet.size === 0) return 0;
+      let changed = 0;
+      this.notes.forEach((note) => {
+        if (idSet.has(note.id)) {
+          applyFn(note);
+          changed++;
+        }
+      });
+      if (changed > 0) {
+        this._saveToStorage(this.notes);
+        this._notify();
+      }
+      return changed;
+    }
+
+    bulkSetCategory(ids, category) {
+      const resolved = this._resolveCategory(category);
+      return this._bulkUpdate(ids, (note) => {
+        note.category = resolved;
+        note.updatedAt = Date.now();
+      });
+    }
+
+    bulkSetPinned(ids, pinned) {
+      const value = Boolean(pinned);
+      return this._bulkUpdate(ids, (note) => {
+        note.pinned = value;
+        note.updatedAt = Date.now();
+      });
+    }
+
+    bulkDelete(ids) {
+      if (!this._admin) return 0;
+      const idSet = new Set(Array.isArray(ids) ? ids : []);
+      if (idSet.size === 0) return 0;
+      const before = this.notes.length;
+      this.notes = this.notes.filter((n) => !idSet.has(n.id));
+      const removed = before - this.notes.length;
+      if (removed > 0) {
+        this._saveToStorage(this.notes);
+        this._notify();
+      }
+      return removed;
     }
 
     deleteNote(id) {
@@ -488,6 +556,7 @@
           category: this._resolveCategory(item.category),
           content: String(item.content || '').trim(),
           code: String(item.code || '').trim(),
+          url: this._sanitizeUrl(item.url),
           tags: Array.isArray(item.tags)
             ? item.tags.map((t) => String(t).trim()).filter(Boolean)
             : this._parseTags(String(item.tags || '')),

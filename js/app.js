@@ -11,6 +11,8 @@
   let pendingUndo = null; // { note, index, token } chờ Hoàn tác xóa thẻ
   const placeholderValues = {}; // key: `${noteId}:${VAR}` -> giá trị nhập tạm trong phiên
   const USAGE_KEY = 'tnhan_garden_v1_usage';
+  let isSelectionMode = false; // Chế độ Chọn nhiều (chỉ Admin)
+  const selectedNoteIds = new Set(); // id các thẻ đang chọn
 
   // Khởi tạo các phần tử DOM chính
   let categoryFilterListEl;
@@ -47,6 +49,7 @@
   let formNoteCode;
   let formNoteTags;
   let formNotePinned;
+  let formNoteUrl;
   let noteDialogTitle;
 
   // Backup Elements
@@ -59,6 +62,15 @@
   let exportPassword;
   let importPassword;
   let importPasswordGroup;
+
+  // Bulk Actions (Chọn nhiều - chỉ Admin)
+  let btnBulkToggle;
+  let bulkBarEl;
+  let bulkCountEl;
+  let btnBulkAll;
+  let bulkCategoryEl;
+  let btnBulkPin;
+  let btnBulkDelete;
 
   // Confirm Dialog Elements
   let confirmDialogTitle;
@@ -434,6 +446,10 @@
       statusInfoEl.textContent = `Đang hiển thị: ${currentCategory} (${notes.length} thẻ)`;
     }
     renderStatusBadges();
+    if (isAdminMode && isSelectionMode) {
+      populateBulkCategorySelect();
+      updateBulkCount();
+    }
 
     if (notes.length === 0) {
       emptyStateEl.classList.remove('hidden');
@@ -446,6 +462,31 @@
       const card = document.createElement('article');
       card.className = 'note-card' + (note.pinned ? ' pinned' : '');
       card.id = `note-${note.id}`;
+
+      // 0. Checkbox chọn thẻ khi Admin bật Chế độ Chọn nhiều
+      if (isAdminMode && isSelectionMode) {
+        const selectLabel = document.createElement('label');
+        selectLabel.className = 'card-select';
+
+        const selectInput = document.createElement('input');
+        selectInput.type = 'checkbox';
+        selectInput.checked = selectedNoteIds.has(note.id);
+        selectInput.setAttribute('aria-label', `Chọn thẻ ${note.title}`);
+        selectInput.addEventListener('change', () => {
+          if (selectInput.checked) {
+            selectedNoteIds.add(note.id);
+          } else {
+            selectedNoteIds.delete(note.id);
+          }
+          updateBulkCount();
+        });
+
+        const selectText = document.createElement('span');
+        selectText.textContent = 'Chọn thẻ này';
+        selectLabel.appendChild(selectInput);
+        selectLabel.appendChild(selectText);
+        card.appendChild(selectLabel);
+      }
 
       // 1. Phần đầu thẻ (Category Badge & Pin Action)
       const topRow = document.createElement('div');
@@ -522,6 +563,12 @@
       // 4. Khối lệnh / Mã (nếu có) kèm nút Sao chép 1 chạm
       if (note.code) {
         card.appendChild(createCodeBlockElement(note));
+      }
+
+      // 4b. Nút Mở liên kết khi thẻ có URL hợp lệ (và không có khối code —
+      // nếu có code thì nút link đã nằm trong code-wrapper cạnh Sao chép)
+      if (note.url && !note.code) {
+        card.appendChild(createLinkRowElement(note));
       }
 
       // 5. Thẻ Tags
@@ -741,6 +788,27 @@
   }
 
   /* ==========================================================================
+     Nút Mở liên kết (Bookmark/Link) - chỉ render khi URL đã qua sanitize
+     ========================================================================== */
+  function createLinkAnchor(note) {
+    const a = document.createElement('a');
+    a.className = 'note-link-open';
+    a.href = note.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Mở liên kết ↗';
+    a.title = note.url;
+    return a;
+  }
+
+  function createLinkRowElement(note, insideCode) {
+    const row = document.createElement('div');
+    row.className = insideCode ? 'code-link-row' : 'note-link-row';
+    row.appendChild(createLinkAnchor(note));
+    return row;
+  }
+
+  /* ==========================================================================
      Khối lệnh dùng chung (card & Reader Mode): biến {{...}} + nút Sao chép
      ========================================================================== */
   function createCodeBlockElement(note) {
@@ -807,6 +875,9 @@
 
     codeWrapper.appendChild(preEl);
     codeWrapper.appendChild(copyBtn);
+    if (note.url) {
+      codeWrapper.appendChild(createLinkRowElement(note, true));
+    }
     return codeWrapper;
   }
 
@@ -1052,6 +1123,7 @@
   function openAddNoteModal() {
     noteForm.reset();
     formNoteId.value = '';
+    formNoteUrl.value = '';
     noteDialogTitle.textContent = 'Thêm ghi chú mới';
     if (currentCategory !== 'Tất cả' && currentCategory !== 'Đã ghim' && currentCategory !== 'Hay dùng' &&
         window.GardenStore.getCategories().includes(currentCategory)) {
@@ -1074,6 +1146,7 @@
     formNoteCategory.value = note.category;
     formNoteContent.value = note.content || '';
     formNoteCode.value = note.code || '';
+    formNoteUrl.value = note.url || '';
     formNoteTags.value = Array.isArray(note.tags) ? note.tags.join(', ') : '';
     formNotePinned.checked = Boolean(note.pinned);
 
@@ -1097,8 +1170,24 @@
     const category = formNoteCategory.value;
     const content = formNoteContent.value;
     const code = formNoteCode.value;
+    const url = formNoteUrl.value;
     const tags = formNoteTags.value;
     const pinned = formNotePinned.checked;
+
+    // Chặn URL không phải http/https ngay từ form (store cũng tự sanitize lại)
+    const urlTrim = (url || '').trim();
+    if (urlTrim) {
+      let ok = false;
+      try {
+        const p = new URL(urlTrim);
+        ok = p.protocol === 'http:' || p.protocol === 'https:';
+      } catch (err) { ok = false; }
+      if (!ok) {
+        showToast('URL không hợp lệ — chỉ chấp nhận http:// hoặc https://', 'error');
+        formNoteUrl.focus();
+        return;
+      }
+    }
 
     if (id) {
       window.GardenStore.updateNote(id, {
@@ -1106,6 +1195,7 @@
         category,
         content,
         code,
+        url,
         tags,
         pinned
       });
@@ -1116,6 +1206,7 @@
         category,
         content,
         code,
+        url,
         tags,
         pinned
       });
@@ -1480,6 +1571,7 @@
     if (btnHeaderAdd) btnHeaderAdd.classList.toggle('hidden', !admin);
     if (btnHeaderBackup) btnHeaderBackup.classList.toggle('hidden', !admin);
     if (btnHeaderCategories) btnHeaderCategories.classList.toggle('hidden', !admin);
+    if (btnBulkToggle) btnBulkToggle.classList.toggle('hidden', !admin);
 
     const btnEmptyAdd = document.getElementById('btn-empty-add');
     if (btnEmptyAdd) btnEmptyAdd.classList.toggle('hidden', !admin);
@@ -1495,10 +1587,112 @@
 
   function applyAdminMode() {
     window.GardenStore.setAdminMode(isAdminMode);
+    if (!isAdminMode) {
+      // Đăng xuất → tắt ngay chế độ Chọn nhiều
+      isSelectionMode = false;
+      selectedNoteIds.clear();
+      if (bulkBarEl) bulkBarEl.classList.add('hidden');
+      if (btnBulkToggle) btnBulkToggle.textContent = 'Chọn nhiều';
+    }
     refreshAdminUI();
     populateCategorySelect();
     renderFilterBar();
     renderNotes();
+  }
+
+  /* ==========================================================================
+     Thao tác hàng loạt (Bulk Actions) - chỉ Admin
+     ========================================================================== */
+  function populateBulkCategorySelect() {
+    if (!bulkCategoryEl) return;
+    const current = bulkCategoryEl.value;
+    while (bulkCategoryEl.firstChild) {
+      bulkCategoryEl.removeChild(bulkCategoryEl.firstChild);
+    }
+    window.GardenStore.getCategories().forEach((cat) => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      bulkCategoryEl.appendChild(opt);
+    });
+    if (window.GardenStore.getCategories().includes(current)) {
+      bulkCategoryEl.value = current;
+    }
+  }
+
+  function updateBulkCount() {
+    if (!bulkCountEl) return;
+    const n = selectedNoteIds.size;
+    bulkCountEl.textContent = `${n} thẻ đã chọn`;
+    if (btnBulkAll) {
+      btnBulkAll.textContent =
+        n > 0 && n >= lastRenderedNotes.length ? 'Bỏ chọn' : 'Chọn tất cả';
+    }
+  }
+
+  function toggleSelectionMode() {
+    if (!isAdminMode) return;
+    isSelectionMode = !isSelectionMode;
+    if (!isSelectionMode) {
+      selectedNoteIds.clear();
+    }
+    if (bulkBarEl) bulkBarEl.classList.toggle('hidden', !isSelectionMode);
+    if (btnBulkToggle) {
+      btnBulkToggle.textContent = isSelectionMode ? 'Hủy chọn' : 'Chọn nhiều';
+      btnBulkToggle.classList.toggle('is-active', isSelectionMode);
+    }
+    renderNotes();
+  }
+
+  function toggleSelectAllRendered() {
+    const renderedIds = lastRenderedNotes.map((n) => n.id);
+    const allSelected =
+      renderedIds.length > 0 && renderedIds.every((id) => selectedNoteIds.has(id));
+    if (allSelected) {
+      renderedIds.forEach((id) => selectedNoteIds.delete(id));
+    } else {
+      renderedIds.forEach((id) => selectedNoteIds.add(id));
+    }
+    renderNotes();
+  }
+
+  function bulkApplyCategory() {
+    const cat = bulkCategoryEl ? bulkCategoryEl.value : '';
+    if (!cat) return;
+    const changed = window.GardenStore.bulkSetCategory([...selectedNoteIds], cat);
+    if (changed > 0) {
+      showToast(`Đã chuyển ${changed} thẻ sang chủ đề "${cat}"`, 'success');
+    }
+  }
+
+  function bulkTogglePin() {
+    const ids = [...selectedNoteIds];
+    if (ids.length === 0) return;
+    const notes = window.GardenStore.getAll().filter((n) => selectedNoteIds.has(n.id));
+    const allPinned = notes.length > 0 && notes.every((n) => Boolean(n.pinned));
+    const changed = window.GardenStore.bulkSetPinned(ids, !allPinned);
+    if (changed > 0) {
+      showToast(allPinned ? `Đã bỏ ghim ${changed} thẻ` : `Đã ghim ${changed} thẻ`, 'success');
+    }
+  }
+
+  function bulkDeleteSelected() {
+    const count = selectedNoteIds.size;
+    if (count === 0) return;
+    showConfirm({
+      title: 'Xóa các thẻ đã chọn',
+      message: `Bạn có chắc chắn muốn xóa ${count} thẻ đã chọn không?`,
+      okText: 'Xóa ngay',
+      isDanger: true,
+      onConfirm: () => {
+        const ids = [...selectedNoteIds];
+        selectedNoteIds.clear(); // clear trước để renderNotes sau notify đếm đúng
+        const removed = window.GardenStore.bulkDelete(ids);
+        if (removed > 0) {
+          showToast(`Đã xóa ${removed} thẻ`, 'success');
+        }
+      }
+    });
   }
 
   /* ==========================================================================
@@ -1691,7 +1885,17 @@
     formNoteCode = document.getElementById('form-note-code');
     formNoteTags = document.getElementById('form-note-tags');
     formNotePinned = document.getElementById('form-note-pinned');
+    formNoteUrl = document.getElementById('form-note-url');
     noteDialogTitle = document.getElementById('note-dialog-title');
+
+    // Bulk Actions elements
+    btnBulkToggle = document.getElementById('btn-bulk-toggle');
+    bulkBarEl = document.getElementById('bulk-bar');
+    bulkCountEl = document.getElementById('bulk-count');
+    btnBulkAll = document.getElementById('btn-bulk-all');
+    bulkCategoryEl = document.getElementById('bulk-category');
+    btnBulkPin = document.getElementById('btn-bulk-pin');
+    btnBulkDelete = document.getElementById('btn-bulk-delete');
 
     // Backup elements
     btnExportJson = document.getElementById('btn-export-json');
@@ -1796,6 +2000,23 @@
 
     if (btnHeaderGuide) {
       btnHeaderGuide.addEventListener('click', () => openDialog(guideDialog));
+    }
+
+    // Bulk Actions listeners (chỉ Admin dùng được — store cũng chặn tầng hàm)
+    if (btnBulkToggle) {
+      btnBulkToggle.addEventListener('click', () => toggleSelectionMode());
+    }
+    if (btnBulkAll) {
+      btnBulkAll.addEventListener('click', () => toggleSelectAllRendered());
+    }
+    if (bulkCategoryEl) {
+      bulkCategoryEl.addEventListener('change', () => bulkApplyCategory());
+    }
+    if (btnBulkPin) {
+      btnBulkPin.addEventListener('click', () => bulkTogglePin());
+    }
+    if (btnBulkDelete) {
+      btnBulkDelete.addEventListener('click', () => bulkDeleteSelected());
     }
 
     if (btnToggleFontsize) {

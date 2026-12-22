@@ -102,6 +102,14 @@
     </div>
   </header>
 
+  <!-- Thanh lối tắt nhanh hệ sinh thái TNhan (Quick Launch) -->
+  <nav class="quick-launch" aria-label="Lối tắt hệ sinh thái TNhan">
+    <a class="ql-pill" href="https://trannhantre349-netizen.github.io/tnhan-office/" target="_blank" rel="noopener noreferrer">TNhan Office <span class="ql-sub">11 công cụ</span></a>
+    <a class="ql-pill" href="https://trannhantre349-netizen.github.io/tnhan-pdf/" target="_blank" rel="noopener noreferrer">TNhan PDF <span class="ql-sub">17 công cụ</span></a>
+    <a class="ql-pill" href="https://trannhantre349-netizen.github.io/tnhan-rescue/" target="_blank" rel="noopener noreferrer">TNhan Rescue</a>
+    <a class="ql-pill" href="https://trannhantre349-netizen.github.io/tnhan-lich/" target="_blank" rel="noopener noreferrer">TNhan Lịch</a>
+  </nav>
+
   <!-- Thanh lọc chủ đề cuộn ngang mượt trên mobile -->
   <nav class="filter-nav" aria-label="Bộ lọc chủ đề">
     <div class="filter-scroll-wrapper" id="category-filter-list">
@@ -119,8 +127,21 @@
           <option value="oldest">Cũ nhất</option>
           <option value="title">Tiêu đề A–Z</option>
         </select>
+        <!-- Nút bật/tắt Chọn nhiều (chỉ Admin) -->
+        <button type="button" id="btn-bulk-toggle" class="btn-secondary bulk-toggle hidden" aria-label="Chọn nhiều thẻ">Chọn nhiều</button>
       </div>
       <div id="status-filter-badge-wrap"></div>
+    </div>
+
+    <!-- Thanh thao tác hàng loạt (chỉ hiện khi Admin bật Chọn nhiều) -->
+    <div id="bulk-bar" class="bulk-bar hidden" role="toolbar" aria-label="Thao tác hàng loạt">
+      <span id="bulk-count" class="bulk-count">0 thẻ đã chọn</span>
+      <button type="button" id="btn-bulk-all" class="btn-secondary bulk-btn">Chọn tất cả</button>
+      <select id="bulk-category" class="form-control bulk-select" aria-label="Chuyển chủ đề cho thẻ đã chọn">
+        <!-- options render động -->
+      </select>
+      <button type="button" id="btn-bulk-pin" class="btn-secondary bulk-btn">Ghim / Bỏ ghim</button>
+      <button type="button" id="btn-bulk-delete" class="btn-secondary bulk-btn bulk-btn-danger">Xóa đã chọn</button>
     </div>
 
     <!-- Danh sách thẻ ghi chú -->
@@ -202,6 +223,11 @@
             <option value="Máy in & Mạng">Máy in &amp; Mạng</option>
             <option value="Đời sống">Đời sống</option>
           </select>
+        </div>
+
+        <div class="form-group">
+          <label for="form-note-url" class="form-label">Liên kết (URL — tùy chọn)</label>
+          <input type="url" id="form-note-url" class="form-control" placeholder="https://... (chỉ chấp nhận http/https)" autocomplete="off" spellcheck="false">
         </div>
 
         <div class="form-group">

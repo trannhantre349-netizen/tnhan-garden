@@ -1522,3 +1522,109 @@ dialog::backdrop {
     display: none;
   }
 }
+
+/* ---- v10: Quick Launch Bar ---- */
+.quick-launch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--bg-secondary, #f4f6fa);
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.quick-launch::-webkit-scrollbar { display: none; }
+
+.ql-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #1e293b);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ql-pill:hover {
+  border-color: var(--accent-blue, #2563eb);
+  box-shadow: 0 0 0 3px var(--accent-blue-bg, rgba(37, 99, 235, 0.12));
+}
+.ql-sub {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted, #64748b);
+}
+
+/* ---- v10: Bulk Actions ---- */
+.bulk-toggle { font-size: 0.75rem; padding: 4px 10px; }
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: var(--accent-blue-bg, rgba(37, 99, 235, 0.08));
+  border: 1px solid var(--accent-blue, #2563eb);
+  border-radius: var(--radius-md, 10px);
+}
+.bulk-count { font-size: 0.8rem; font-weight: 600; margin-right: auto; }
+.bulk-btn { font-size: 0.75rem; padding: 4px 10px; }
+.bulk-btn-danger { border-color: var(--danger, #dc2626); color: var(--danger, #dc2626); }
+.bulk-select {
+  width: auto;
+  max-width: 160px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+/* Checkbox chọn thẻ khi bật Chọn nhiều */
+.card-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  user-select: none;
+}
+.card-select input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+
+/* Nút Mở liên kết trên thẻ */
+.note-link-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0 8px;
+}
+.note-link-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--accent-blue, #2563eb);
+  color: var(--accent-blue, #2563eb);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.note-link-open:hover { background: var(--accent-blue-bg, rgba(37, 99, 235, 0.1)); }
+
+.code-link-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 10px 6px;
+  border-top: 1px solid var(--border-color, #e2e8f0);
+  margin-top: -1px;
+}
