@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v10';
+const EXPECTED_CACHE = 'tnhan-garden-v11';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -629,17 +629,76 @@ report(linkRender.onlyOk === true && linkRender.noPreEmpty === true,
   'Thẻ chỉ có URL (không code) vẫn hiện nút "Mở liên kết", không render pre rỗng');
 report(linkRender.codeOk === true, 'Thẻ có code+URL: nút link nằm trong code-wrapper cạnh Sao chép');
 
-// Bulk Actions end-to-end: đăng nhập Admin thật -> Chọn nhiều -> đổi chủ đề -> xóa -> đăng xuất
+// 6e. (v11) Auth cố định: localStorage trống -> login mode, sai MK bị từ chối
+const authFixed = await ev(`(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  // Giả lập profile mới: xóa mọi key liên quan auth trong localStorage
+  localStorage.removeItem('tnhan_garden_v1_admin_hash');
+  localStorage.removeItem('tnhan_garden_v1_admin_session');
+
+  document.getElementById('btn-header-auth').click();
+  await sleep(120);
+  const d = document.getElementById('auth-dialog');
+  out.dialogOpen = d.open === true;
+  out.title = document.getElementById('auth-dialog-title').textContent;
+  out.confirmHidden = document.getElementById('auth-confirm-group').classList.contains('hidden');
+  out.submitText = document.getElementById('btn-auth-submit').textContent;
+
+  // Click với tọa độ thật bên trong dialog (tránh handler backdrop-close
+  // hiểu nhầm click synthetic clientX/Y=0 là bấm ra ngoài)
+  const clickInDialog = (el) => {
+    const r = document.getElementById('auth-dialog').getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2
+    }));
+  };
+
+  // Nhập sai mật khẩu "nhan123" -> phải bị từ chối, không vào Admin
+  document.getElementById('auth-password').value = 'nhan123';
+  clickInDialog(document.getElementById('btn-auth-submit'));
+  await sleep(400);
+  out.stillGuest = document.getElementById('btn-header-add').classList.contains('hidden');
+  out.dialogStillOpen = document.getElementById('auth-dialog').open === true;
+  out.toastText = [...document.querySelectorAll('.toast')].map((t) => t.textContent).join('|');
+  out.pwVal = document.getElementById('auth-password').value;
+
+  // Đóng dialog, thử lại với mật khẩu đúng -> vào Admin
+  clickInDialog(document.getElementById('btn-auth-cancel'));
+  await sleep(100);
+  document.getElementById('btn-header-auth').click();
+  await sleep(120);
+  document.getElementById('auth-password').value = 'TnhanGarden2024';
+  clickInDialog(document.getElementById('btn-auth-submit'));
+  await sleep(400);
+  out.loginOk = !document.getElementById('btn-header-add').classList.contains('hidden');
+  // Đăng xuất lại để bulk test bên dưới tự đăng nhập
+  document.getElementById('btn-header-auth').click();
+  await sleep(200);
+  return out;
+})()`);
+report(authFixed.dialogOpen === true && authFixed.title === 'Đăng nhập Admin' &&
+       authFixed.confirmHidden === true && authFixed.submitText === 'Đăng nhập',
+  `v11: localStorage trống -> thẳng dialog "Đăng nhập Admin" (không còn setup)`);
+report(authFixed.stillGuest === true && authFixed.dialogStillOpen === true,
+  `v11: sai mật khẩu "nhan123" bị từ chối, vẫn ở chế độ Khách (stillGuest=${authFixed.stillGuest}, dialogOpen=${authFixed.dialogStillOpen}, toast="${authFixed.toastText}", pw="${authFixed.pwVal}")`);
+report(authFixed.loginOk === true, 'v11: đúng mật khẩu cố định -> vào được Admin');
+
+// Bulk Actions end-to-end: đăng nhập Admin -> Chọn nhiều -> đổi chủ đề -> xóa -> đăng xuất
 const bulkFlow = await ev(`(async () => {
   const out = {};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // Đăng nhập Admin (lần đầu = thiết lập mật khẩu)
+  // Đăng nhập Admin bằng mật khẩu cố định (login mode)
   document.getElementById('btn-header-auth').click();
   await sleep(120);
-  document.getElementById('auth-password').value = 'testpass123';
-  document.getElementById('auth-password-confirm').value = 'testpass123';
-  document.getElementById('btn-auth-submit').click();
+  document.getElementById('auth-password').value = 'TnhanGarden2024';
+  const r = document.getElementById('auth-dialog').getBoundingClientRect();
+  document.getElementById('btn-auth-submit').dispatchEvent(new MouseEvent('click', {
+    bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2
+  }));
   await sleep(400);
   out.adminOn = !document.getElementById('btn-header-add').classList.contains('hidden');
 
@@ -686,7 +745,7 @@ const bulkFlow = await ev(`(async () => {
   return out;
 })()`);
 
-report(bulkFlow.adminOn === true, 'Bulk test: đăng nhập Admin (setup mật khẩu) thành công');
+report(bulkFlow.adminOn === true, 'Bulk test: đăng nhập Admin (mật khẩu cố định) thành công');
 report(bulkFlow.checkboxes > 0 && bulkFlow.bulkBarVisible === true,
   `Bulk test: bật Chọn nhiều hiện ${bulkFlow.checkboxes} checkbox + thanh thao tác`);
 report(bulkFlow.countText && /đã chọn/.test(bulkFlow.countText),

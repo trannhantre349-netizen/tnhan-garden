@@ -79,11 +79,14 @@
   let btnConfirmOk;
   let confirmCallback = null;
 
-  // Chế độ Admin / Khách
-  let isAdminMode = false;
-  const ADMIN_HASH_KEY = 'tnhan_garden_v1_admin_hash';
+  // Chế độ Admin / Khách — mật khẩu CỐ ĐỊNH cho mọi trình duyệt/profile.
+  // FIXED_ADMIN_HASH dạng "salt:hashSHA256" (hash của chuỗi "salt:mật-khẩu").
+  // Đổi mật khẩu: chạy lệnh Node sau rồi dán kết quả vào đây —
+  //   node -e "const c=require('crypto');const s=c.randomBytes(16).toString('hex');console.log(s+':'+c.createHash('sha256').update(s+':MAT_KHAU_MOI').digest('hex'))"
+  const FIXED_ADMIN_HASH = '00c55b43d35c33d8457cc645deb82236:0c1aed7f2eb98df6162594a471c702f2a214ae0b2df1ed6ae32dddf6de5e80e1';
   const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
-  let authMode = 'login'; // 'login' | 'setup' | 'change'
+  const LEGACY_ADMIN_HASH_KEY = 'tnhan_garden_v1_admin_hash'; // key cũ, chỉ dọn 1 lần
+  let isAdminMode = false;
 
   // Nút & Dialog Admin
   let btnHeaderAuth;
@@ -101,7 +104,6 @@
   let newCategoryName;
   let btnAddCategory;
   let categoryListEl;
-  let btnChangePassword;
   let btnDoneCategories;
 
   /* ==========================================================================
@@ -1457,44 +1459,14 @@
       .join('');
   }
 
-  function getStoredAdminHash() {
-    const raw = localStorage.getItem(ADMIN_HASH_KEY);
-    if (!raw) return null;
-    const idx = raw.indexOf(':');
-    if (idx <= 0) return null;
-    return { salt: raw.slice(0, idx), hash: raw.slice(idx + 1) };
-  }
-
-  function randomSaltHex() {
-    const arr = new Uint8Array(16);
-    window.crypto.getRandomValues(arr);
-    return Array.from(arr)
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-
-  function openAuthDialog(mode) {
-    authMode = mode;
-    const isSetup = mode === 'setup';
-    const isChange = mode === 'change';
-
-    authDialogTitle.textContent = isSetup
-      ? 'Thiết lập mật khẩu Admin'
-      : isChange
-        ? 'Đổi mật khẩu Admin'
-        : 'Đăng nhập Admin';
-
-    authDialogNote.classList.toggle('hidden', !(isSetup || isChange));
-    authConfirmGroup.classList.toggle('hidden', mode === 'login');
+  function openAuthDialog() {
+    authDialogTitle.textContent = 'Đăng nhập Admin';
+    authDialogNote.classList.remove('hidden');
+    authConfirmGroup.classList.add('hidden');
 
     authPassword.value = '';
     authPasswordConfirm.value = '';
-
-    btnAuthSubmit.textContent = mode === 'login'
-      ? 'Đăng nhập'
-      : isSetup
-        ? 'Tạo & Đăng nhập'
-        : 'Đổi mật khẩu';
+    btnAuthSubmit.textContent = 'Đăng nhập';
 
     openDialog(authDialog);
     setTimeout(() => authPassword.focus(), 50);
@@ -1511,45 +1483,27 @@
       showToast('Mật khẩu tối thiểu 4 ký tự!', 'error');
       return;
     }
-    if (authMode !== 'login' && pw !== authPasswordConfirm.value) {
-      showToast('Mật khẩu nhập lại không khớp!', 'error');
-      authPasswordConfirm.focus();
-      return;
-    }
 
     try {
-      if (authMode === 'login') {
-        const stored = getStoredAdminHash();
-        if (!stored) {
-          openAuthDialog('setup');
-          return;
-        }
-        const computed = await sha256Hex(stored.salt + ':' + pw);
-        if (computed !== stored.hash) {
-          showToast('Sai mật khẩu Admin!', 'error');
-          authPassword.value = '';
-          authPassword.focus();
-          return;
-        }
-        isAdminMode = true;
-        closeDialog(authDialog);
-        applyAdminMode();
-        showToast('Đã đăng nhập chế độ Admin', 'success');
-      } else {
-        const salt = randomSaltHex();
-        const hash = await sha256Hex(salt + ':' + pw);
-        localStorage.setItem(ADMIN_HASH_KEY, salt + ':' + hash);
-
-        if (authMode === 'setup') {
-          isAdminMode = true;
-          closeDialog(authDialog);
-          applyAdminMode();
-          showToast('Đã tạo mật khẩu Admin & đăng nhập', 'success');
-        } else {
-          closeDialog(authDialog);
-          showToast('Đã đổi mật khẩu Admin', 'success');
-        }
+      // Đối chiếu với hash CỐ ĐỊNH — không còn luồng tự đặt mật khẩu
+      const sep = FIXED_ADMIN_HASH.indexOf(':');
+      const salt = sep > 0 ? FIXED_ADMIN_HASH.slice(0, sep) : '';
+      const expected = sep > 0 ? FIXED_ADMIN_HASH.slice(sep + 1) : '';
+      if (!salt || !expected) {
+        showToast('Chưa cấu hình mật khẩu Admin (FIXED_ADMIN_HASH trống)', 'error');
+        return;
       }
+      const computed = await sha256Hex(salt + ':' + pw);
+      if (computed !== expected) {
+        showToast('Sai mật khẩu Admin!', 'error');
+        authPassword.value = '';
+        authPassword.focus();
+        return;
+      }
+      isAdminMode = true;
+      closeDialog(authDialog);
+      applyAdminMode();
+      showToast('Đã đăng nhập chế độ Admin', 'success');
     } catch (err) {
       showToast('Lỗi xác thực: ' + err.message, 'error');
     }
@@ -1562,7 +1516,7 @@
       showToast('Đã chuyển về chế độ Khách (chỉ đọc)', 'normal');
       return;
     }
-    openAuthDialog(getStoredAdminHash() ? 'login' : 'setup');
+    openAuthDialog();
   }
 
   function refreshAdminUI() {
@@ -1850,6 +1804,9 @@
      Khởi chạy khi DOM tải xong
      ========================================================================== */
   document.addEventListener('DOMContentLoaded', () => {
+    // v11: dọn key hash mật khẩu cũ (mỗi profile tự đặt) — không còn dùng nữa
+    try { localStorage.removeItem(LEGACY_ADMIN_HASH_KEY); } catch (err) { /* bỏ qua */ }
+
     // 1. Gán phần tử DOM
     categoryFilterListEl = document.getElementById('category-filter-list');
     notesGridEl = document.getElementById('notes-grid');
@@ -1930,7 +1887,6 @@
     newCategoryName = document.getElementById('new-category-name');
     btnAddCategory = document.getElementById('btn-add-category');
     categoryListEl = document.getElementById('category-list');
-    btnChangePassword = document.getElementById('btn-change-password');
     btnDoneCategories = document.getElementById('btn-done-categories');
 
     // Reader dialog
@@ -2124,12 +2080,7 @@
         if (e.key === 'Enter') handleAddCategory();
       });
     }
-    if (btnChangePassword) {
-      btnChangePassword.addEventListener('click', () => {
-        closeDialog(categoryDialog);
-        openAuthDialog('change');
-      });
-    }
+    // (v11) Đã bỏ nút "Đổi mật khẩu" — mật khẩu Admin là FIXED_ADMIN_HASH cố định
 
     // Reader Mode events
     const btnCloseReader = document.getElementById('btn-close-reader');
