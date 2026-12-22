@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v12';
+const EXPECTED_CACHE = 'tnhan-garden-v13';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -599,16 +599,16 @@ const qlOther = await ev(`(async () => {
     };
   };
   document.getElementById('btn-toggle-theme').click();
-  await sleep(200);
+  await sleep(350); // transition background 0.15s — chờ xong hẳn
   const other = measure();
   const okOther = other.bg === other.cardBg && other.color !== other.bg;
   document.getElementById('btn-toggle-theme').click(); // trả lại theme ban đầu
-  await sleep(150);
+  await sleep(300);
   const back = measure();
-  return { okOther, otherTheme: other.theme, backTheme: back.theme };
+  return { okOther, other, back };
 })()`);
-report(qlOther.okOther === true && qlOther.otherTheme !== qlOther.backTheme,
-  `Quick Launch theme còn lại cũng tương phản đúng (${qlOther.otherTheme})`);
+report(qlOther.okOther === true && qlOther.other.theme !== qlOther.back.theme,
+  `Quick Launch theme còn lại cũng tương phản đúng (ok=${qlOther.okOther}, other=${JSON.stringify(qlOther.other)}, back=${JSON.stringify(qlOther.back)})`);
 report(ql.bulkToggleHidden === true && ql.bulkBarHidden === true,
   'Chế độ Khách: nút "Chọn nhiều" và thanh bulk bị ẩn');
 

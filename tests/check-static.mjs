@@ -64,8 +64,8 @@ if (!assetsMatch) {
 
 /* 3b. CACHE_NAME phải là bản mới nhất */
 const cacheMatch = swSrc.match(/CACHE_NAME\s*=\s*'([^']+)'/);
-report(cacheMatch !== null && cacheMatch[1] === 'tnhan-garden-v12',
-  `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : '(không tìm thấy)'} (mong đợi tnhan-garden-v12)`);
+report(cacheMatch !== null && cacheMatch[1] === 'tnhan-garden-v13',
+  `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : '(không tìm thấy)'} (mong đợi tnhan-garden-v13)`);
 
 /* 4. Quét CSP / XSS / zero-CDN trên mã nguồn */
 const scanFiles = [

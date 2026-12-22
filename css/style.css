@@ -51,6 +51,10 @@
   --base-size: 15px;
   --transition-fast: 0.15s ease;
   --transition-normal: 0.25s ease;
+
+  /* v13: Khung trang chung — mọi section căn giữa thẳng hàng 2 mép */
+  --page-max: 1180px;
+  --page-pad: 20px;
 }
 
 /* Chế độ Sáng (Khi bật lớp .theme-light hoặc theo hệ thống) */
@@ -184,11 +188,11 @@ a {
   border-bottom: 1px solid var(--border-color);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  padding: 10px 14px;
+  padding: 10px var(--page-pad);
 }
 
 .header-container {
-  max-width: 1100px;
+  max-width: var(--page-max);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -309,11 +313,11 @@ a {
 .filter-nav {
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
-  padding: 8px 12px;
+  padding: 8px var(--page-pad);
 }
 
 .filter-scroll-wrapper {
-  max-width: 1100px;
+  max-width: var(--page-max);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -373,9 +377,9 @@ a {
    Khung nội dung chính & Thanh trạng thái
    ========================================================================== */
 .main-container {
-  max-width: 1100px;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 14px 14px 60px 14px;
+  padding: 14px var(--page-pad) 60px;
 }
 
 .status-bar {
@@ -403,6 +407,7 @@ a {
 
 .sort-select {
   width: auto;
+  min-width: 150px;
   flex-shrink: 0;
   padding: 4px 8px;
   font-size: 0.8rem;
@@ -587,7 +592,9 @@ a {
 .code-wrapper pre {
   margin: 0;
   padding: 14px 96px 14px 12px;
+  max-height: 260px;
   overflow-x: auto;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   font-family: var(--font-mono);
   font-size: 0.82rem;
@@ -598,7 +605,7 @@ a {
 .code-wrapper code {
   font-family: inherit;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .btn-copy {
@@ -1104,9 +1111,9 @@ dialog::backdrop {
    v5 - Footer liên kết hệ sinh thái & chip lọc tag
    ========================================================================== */
 .app-footer {
-  max-width: 1100px;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 0 14px 44px;
+  padding: 0 var(--page-pad) 44px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1525,17 +1532,23 @@ dialog::backdrop {
 
 /* ---- v10: Quick Launch Bar ---- */
 .quick-launch {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* v13: inner căn giữa theo --page-max, cuộn ngang trong khung trên mobile */
+.quick-launch-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 8px var(--page-pad);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
-.quick-launch::-webkit-scrollbar { display: none; }
+.quick-launch-inner::-webkit-scrollbar { display: none; }
 
 .ql-pill {
   display: inline-flex;
