@@ -465,10 +465,10 @@
         catBadge.classList.add('badge-cat-life');
       }
 
-      if (isAdminMode) {
-        const topActions = document.createElement('div');
-        topActions.className = 'card-top-actions';
+      const topActions = document.createElement('div');
+      topActions.className = 'card-top-actions';
 
+      if (isAdminMode) {
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
         pinBtn.className = 'btn-pin' + (note.pinned ? ' is-pinned' : '');
@@ -483,21 +483,35 @@
         });
 
         topActions.appendChild(pinBtn);
-        topRow.appendChild(catBadge);
-        topRow.appendChild(topActions);
-      } else {
-        topRow.appendChild(catBadge);
       }
+
+      // Nút Đọc (Reader Mode) - dùng được cả Khách lẫn Admin
+      const readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'btn-read';
+      readBtn.textContent = 'Đọc';
+      readBtn.title = 'Mở chế độ đọc chi tiết';
+      readBtn.setAttribute('aria-label', 'Đọc chi tiết thẻ');
+      readBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openReaderModal(note);
+      });
+      topActions.appendChild(readBtn);
+
+      topRow.appendChild(catBadge);
+      topRow.appendChild(topActions);
 
       // 2. Tiêu đề
       const titleEl = document.createElement('h2');
       titleEl.className = 'card-title';
       titleEl.textContent = note.title;
 
-      // 3. Nội dung tóm tắt
-      const contentEl = document.createElement('p');
+      // 3. Nội dung tóm tắt (Markdown nhẹ: **đậm**, `code`, checklist, bullet)
+      const contentEl = document.createElement('div');
       contentEl.className = 'card-content';
-      contentEl.textContent = note.content || '';
+      if (note.content) {
+        renderInlineMarkdown(contentEl, note.content, note.id);
+      }
 
       card.appendChild(topRow);
       card.appendChild(titleEl);
@@ -507,71 +521,7 @@
 
       // 4. Khối lệnh / Mã (nếu có) kèm nút Sao chép 1 chạm
       if (note.code) {
-        const codeWrapper = document.createElement('div');
-        codeWrapper.className = 'code-wrapper';
-
-        const placeholders = extractPlaceholders(note.code);
-
-        // Hàng ô nhập cho biến {{...}} (dùng được cả Khách lẫn Admin)
-        if (placeholders.length > 0) {
-          const varsRow = document.createElement('div');
-          varsRow.className = 'code-vars';
-
-          placeholders.forEach((varName) => {
-            const field = document.createElement('label');
-            field.className = 'code-var-field';
-
-            const varTag = document.createElement('span');
-            varTag.className = 'code-var-tag';
-            varTag.textContent = '{{' + varName + '}}';
-
-            const input = document.createElement('input');
-            input.type = 'text';
-            input.className = 'code-var-input';
-            input.placeholder = varName;
-            input.autocomplete = 'off';
-            input.spellcheck = false;
-            input.value = placeholderValues[`${note.id}:${varName}`] || '';
-            input.setAttribute('aria-label', `Giá trị cho biến ${varName}`);
-
-            input.addEventListener('input', () => {
-              const v = input.value;
-              if (v) {
-                placeholderValues[`${note.id}:${varName}`] = v;
-              } else {
-                delete placeholderValues[`${note.id}:${varName}`];
-              }
-              codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
-            });
-
-            field.appendChild(varTag);
-            field.appendChild(input);
-            varsRow.appendChild(field);
-          });
-
-          codeWrapper.appendChild(varsRow);
-        }
-
-        const preEl = document.createElement('pre');
-        const codeEl = document.createElement('code');
-        codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
-        preEl.appendChild(codeEl);
-
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'btn-copy';
-        copyBtn.textContent = 'Sao chép';
-        copyBtn.title = 'Sao chép vào bộ nhớ tạm';
-
-        copyBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          recordUsage(note.id);
-          copyToClipboard(resolveCodePlaceholders(note.code, note.id), copyBtn);
-        });
-
-        codeWrapper.appendChild(preEl);
-        codeWrapper.appendChild(copyBtn);
-        card.appendChild(codeWrapper);
+        card.appendChild(createCodeBlockElement(note));
       }
 
       // 5. Thẻ Tags
@@ -787,6 +737,312 @@
       badge.appendChild(textSpan);
       badge.appendChild(clearBtn);
       statusFilterBadgeWrapEl.appendChild(badge);
+    }
+  }
+
+  /* ==========================================================================
+     Khối lệnh dùng chung (card & Reader Mode): biến {{...}} + nút Sao chép
+     ========================================================================== */
+  function createCodeBlockElement(note) {
+    const codeWrapper = document.createElement('div');
+    codeWrapper.className = 'code-wrapper';
+
+    const placeholders = extractPlaceholders(note.code);
+
+    if (placeholders.length > 0) {
+      const varsRow = document.createElement('div');
+      varsRow.className = 'code-vars';
+
+      placeholders.forEach((varName) => {
+        const field = document.createElement('label');
+        field.className = 'code-var-field';
+
+        const varTag = document.createElement('span');
+        varTag.className = 'code-var-tag';
+        varTag.textContent = '{{' + varName + '}}';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'code-var-input';
+        input.placeholder = varName;
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.value = placeholderValues[`${note.id}:${varName}`] || '';
+        input.setAttribute('aria-label', `Giá trị cho biến ${varName}`);
+
+        input.addEventListener('input', () => {
+          const v = input.value;
+          if (v) {
+            placeholderValues[`${note.id}:${varName}`] = v;
+          } else {
+            delete placeholderValues[`${note.id}:${varName}`];
+          }
+          codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
+        });
+
+        field.appendChild(varTag);
+        field.appendChild(input);
+        varsRow.appendChild(field);
+      });
+
+      codeWrapper.appendChild(varsRow);
+    }
+
+    const preEl = document.createElement('pre');
+    const codeEl = document.createElement('code');
+    codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
+    preEl.appendChild(codeEl);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn-copy';
+    copyBtn.textContent = 'Sao chép';
+    copyBtn.title = 'Sao chép vào bộ nhớ tạm';
+
+    copyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      recordUsage(note.id);
+      copyToClipboard(resolveCodePlaceholders(note.code, note.id), copyBtn);
+    });
+
+    codeWrapper.appendChild(preEl);
+    codeWrapper.appendChild(copyBtn);
+    return codeWrapper;
+  }
+
+  /* ==========================================================================
+     Render Markdown nhẹ AN TOÀN (chỉ **đậm**, `code`, checklist, bullet)
+     - Không chèn HTML string: mọi text đi qua createElement/textContent
+     ========================================================================== */
+  const CHECKS_KEY = 'tnhan_garden_v1_checks';
+
+  function getChecksMap() {
+    try {
+      const raw = localStorage.getItem(CHECKS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function saveChecksMap(map) {
+    try {
+      localStorage.setItem(CHECKS_KEY, JSON.stringify(map));
+    } catch (err) {
+      // bỏ qua khi storage lỗi
+    }
+  }
+
+  function getCheckState(storageKey, fallbackChecked) {
+    const map = getChecksMap();
+    return storageKey in map ? Boolean(map[storageKey]) : Boolean(fallbackChecked);
+  }
+
+  function setCheckState(storageKey, checked) {
+    const map = getChecksMap();
+    map[storageKey] = Boolean(checked);
+    saveChecksMap(map);
+  }
+
+  function clearChecksForNote(prefix) {
+    const map = getChecksMap();
+    Object.keys(map).forEach((k) => {
+      if (k.startsWith(prefix)) delete map[k];
+    });
+    saveChecksMap(map);
+  }
+
+  function appendInlineFormatted(parent, rawText) {
+    // Parse **đậm** và `code nội tuyến` — an toàn tuyệt đối
+    const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(rawText)) !== null) {
+      if (m.index > last) {
+        parent.appendChild(document.createTextNode(rawText.slice(last, m.index)));
+      }
+      const token = m[0];
+      if (token.startsWith('**')) {
+        const strong = document.createElement('strong');
+        strong.textContent = token.slice(2, -2);
+        parent.appendChild(strong);
+      } else {
+        const code = document.createElement('code');
+        code.className = 'inline-code';
+        code.textContent = token.slice(1, -1);
+        parent.appendChild(code);
+      }
+      last = m.index + token.length;
+    }
+    if (last < rawText.length) {
+      parent.appendChild(document.createTextNode(rawText.slice(last)));
+    }
+  }
+
+  function renderInlineMarkdown(container, text, noteId) {
+    while (container.firstChild) {
+      container.removeChild(container.firstChild);
+    }
+    if (!text) return;
+
+    const lines = String(text).split('\n');
+    let listEl = null;
+    let checkedCount = 0;
+    const checkPrefix = noteId ? `${noteId}:` : 'anon:';
+
+    lines.forEach((line, lineIdx) => {
+      const checkMatch = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/);
+      const bulletMatch = !checkMatch && line.match(/^\s*[-*]\s+(.*)$/);
+
+      if (checkMatch) {
+        if (!listEl) {
+          listEl = document.createElement('ul');
+          listEl.className = 'md-list';
+          container.appendChild(listEl);
+        }
+        const li = document.createElement('li');
+        const label = document.createElement('label');
+        label.className = 'check-item';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'check-box';
+        const storageKey = checkPrefix + lineIdx;
+        const defaultChecked = checkMatch[1].toLowerCase() === 'x';
+        cb.checked = getCheckState(storageKey, defaultChecked);
+        if (cb.checked) checkedCount++;
+
+        cb.addEventListener('change', () => {
+          setCheckState(storageKey, cb.checked);
+          // Cập nhật lại để nút "Đặt lại" xuất hiện/ẩn đúng
+          renderInlineMarkdown(container, text, noteId);
+        });
+
+        const span = document.createElement('span');
+        appendInlineFormatted(span, checkMatch[2]);
+
+        label.appendChild(cb);
+        label.appendChild(span);
+        li.appendChild(label);
+        listEl.appendChild(li);
+      } else if (bulletMatch) {
+        if (!listEl) {
+          listEl = document.createElement('ul');
+          listEl.className = 'md-list';
+          container.appendChild(listEl);
+        }
+        const li = document.createElement('li');
+        appendInlineFormatted(li, bulletMatch[1]);
+        listEl.appendChild(li);
+      } else {
+        listEl = null;
+        if (line.trim() === '') return;
+        const para = document.createElement('div');
+        para.className = 'md-para';
+        appendInlineFormatted(para, line);
+        container.appendChild(para);
+      }
+    });
+
+    if (checkedCount > 0 && noteId) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'check-reset';
+      resetBtn.textContent = 'Đặt lại';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearChecksForNote(checkPrefix);
+        renderInlineMarkdown(container, text, noteId);
+      });
+      container.appendChild(resetBtn);
+    }
+  }
+
+  /* ==========================================================================
+     Reader Mode - Hộp thoại đọc chi tiết thẻ
+     ========================================================================== */
+  let readerDialog;
+  let readerBody;
+  let readerFontLevel = 0;
+  const READER_FONT_CLASSES = ['reader-fs-small', 'reader-fs-normal', 'reader-fs-large', 'reader-fs-xl'];
+
+  function openReaderModal(note) {
+    if (!readerDialog || !note) return;
+
+    while (readerBody.firstChild) {
+      readerBody.removeChild(readerBody.firstChild);
+    }
+    readerBody.className = 'dialog-body reader-body ' + READER_FONT_CLASSES[readerFontLevel];
+
+    // Meta: chủ đề + ngày cập nhật
+    const metaEl = document.createElement('div');
+    metaEl.className = 'reader-meta';
+
+    const catBadge = document.createElement('span');
+    catBadge.className = 'badge-category';
+    catBadge.textContent = note.category;
+    if (note.pinned) {
+      const pinBadge = document.createElement('span');
+      pinBadge.className = 'badge-pinned';
+      pinBadge.textContent = '📌 Đã ghim';
+      metaEl.appendChild(pinBadge);
+    }
+    metaEl.appendChild(catBadge);
+
+    const dateEl = document.createElement('span');
+    dateEl.className = 'reader-date';
+    const ts = note.updatedAt || note.createdAt || Date.now();
+    dateEl.textContent = 'Cập nhật: ' + new Date(ts).toLocaleString('vi-VN');
+    metaEl.appendChild(dateEl);
+    readerBody.appendChild(metaEl);
+
+    // Tiêu đề
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'reader-title';
+    titleEl.textContent = note.title;
+    readerBody.appendChild(titleEl);
+
+    // Nội dung Markdown nhẹ
+    if (note.content) {
+      const contentWrap = document.createElement('div');
+      contentWrap.className = 'reader-content';
+      renderInlineMarkdown(contentWrap, note.content, note.id);
+      readerBody.appendChild(contentWrap);
+    }
+
+    // Khối lệnh đầy đủ (biến động + sao chép)
+    if (note.code) {
+      readerBody.appendChild(createCodeBlockElement(note));
+    }
+
+    // Tags (bấm để lọc nhanh sau khi đóng)
+    if (Array.isArray(note.tags) && note.tags.length > 0) {
+      const tagsWrap = document.createElement('div');
+      tagsWrap.className = 'card-tags reader-tags';
+      note.tags.forEach((tagText) => {
+        const tagSpan = document.createElement('button');
+        tagSpan.type = 'button';
+        tagSpan.className = 'tag-pill';
+        tagSpan.textContent = '#' + tagText;
+        tagSpan.addEventListener('click', () => {
+          closeDialog(readerDialog);
+          activeTagFilter = tagText;
+          renderNotes();
+        });
+        tagsWrap.appendChild(tagSpan);
+      });
+      readerBody.appendChild(tagsWrap);
+    }
+
+    openDialog(readerDialog);
+  }
+
+  function setReaderFontSize(delta) {
+    readerFontLevel = Math.max(0, Math.min(READER_FONT_CLASSES.length - 1, readerFontLevel + delta));
+    if (readerDialog && readerDialog.open && readerBody) {
+      readerBody.classList.remove(...READER_FONT_CLASSES);
+      readerBody.classList.add(READER_FONT_CLASSES[readerFontLevel]);
     }
   }
 
@@ -1473,6 +1729,10 @@
     btnChangePassword = document.getElementById('btn-change-password');
     btnDoneCategories = document.getElementById('btn-done-categories');
 
+    // Reader dialog
+    readerDialog = document.getElementById('reader-dialog');
+    readerBody = document.getElementById('reader-body');
+
     // 2. Khởi tạo Theme & Font Size
     initTheme();
     initFontSize();
@@ -1650,8 +1910,16 @@
       });
     }
 
+    // Reader Mode events
+    const btnCloseReader = document.getElementById('btn-close-reader');
+    const btnReaderFontDec = document.getElementById('btn-reader-font-dec');
+    const btnReaderFontInc = document.getElementById('btn-reader-font-inc');
+    if (btnCloseReader) btnCloseReader.addEventListener('click', () => closeDialog(readerDialog));
+    if (btnReaderFontDec) btnReaderFontDec.addEventListener('click', () => setReaderFontSize(-1));
+    if (btnReaderFontInc) btnReaderFontInc.addEventListener('click', () => setReaderFontSize(1));
+
     // Đóng dialog khi bấm ra ngoài phần backdrop
-    [noteDialog, backupDialog, guideDialog, authDialog, categoryDialog].forEach((d) => {
+    [noteDialog, backupDialog, guideDialog, authDialog, categoryDialog, readerDialog].forEach((d) => {
       if (d) {
         d.addEventListener('click', (e) => {
           const rect = d.getBoundingClientRect();

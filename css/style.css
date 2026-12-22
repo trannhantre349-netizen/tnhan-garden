@@ -1215,6 +1215,155 @@ dialog::backdrop {
 }
 
 /* ==========================================================================
+   v9 - Markdown nhẹ, Checklist, nút Đọc & Reader Mode
+   ========================================================================== */
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--accent-blue-bg);
+  color: var(--accent-blue);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.md-para {
+  margin: 3px 0;
+}
+
+.md-list {
+  margin: 4px 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.check-box {
+  margin-top: 3px;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+
+.check-item span {
+  flex: 1;
+  min-width: 0;
+}
+
+.check-item input:checked + span {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.check-reset {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.check-reset:hover {
+  color: var(--accent-blue);
+}
+
+.btn-read {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  background: var(--accent-blue-bg);
+  color: var(--accent-blue);
+  border: 1px solid var(--accent-blue);
+  transition: all var(--transition-fast);
+}
+
+.btn-read:hover {
+  background: var(--accent-blue);
+  color: #ffffff;
+}
+
+/* Reader Mode */
+.reader-dialog {
+  max-width: 680px;
+}
+
+.reader-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.reader-body {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.reader-fs-small { font-size: 0.88rem; }
+.reader-fs-normal { font-size: 1rem; }
+.reader-fs-large { font-size: 1.15rem; }
+.reader-fs-xl { font-size: 1.3rem; }
+
+.reader-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.reader-date {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.reader-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  line-height: 1.35;
+}
+
+.reader-content {
+  margin-bottom: 14px;
+}
+
+.reader-content .md-para {
+  font-size: 1em;
+}
+
+.reader-tags {
+  margin-top: 14px;
+}
+
+@media (max-width: 560px) {
+  .reader-dialog {
+    width: calc(100% - 20px);
+    max-height: 88vh;
+  }
+
+  .reader-title {
+    font-size: 1.1rem;
+  }
+}
+
+/* ==========================================================================
    v6 - In ấn (@media print): bản sạch cho giấy A4 / lưu PDF
    ========================================================================== */
 @media print {

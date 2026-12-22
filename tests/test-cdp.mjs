@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v8';
+const EXPECTED_CACHE = 'tnhan-garden-v9';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -474,6 +474,93 @@ const phOk = adminTests.ph && adminTests.ph.ok === true &&
   String(adminTests.ph.codeText).includes('9100') &&
   (adminTests.ph.copiedText === null || String(adminTests.ph.copiedText).includes('192.168.1.50'));
 report(phOk === true, `Biến {{IP}}/{{PORT}} thay thế đúng (code: "${adminTests.ph && adminTests.ph.codeText}")`);
+
+// 6c. (v9) Markdown nhẹ + Checklist + Reader Mode
+await ev(`(() => {
+  window.GardenStore.setAdminMode(true);
+  const n = window.GardenStore.addNote({
+    title: '__TEST_MD__',
+    category: 'Đời sống',
+    content: 'Dong **chu dam** va \`code_inline\` <img src=x onerror=alert(1)>\\n- [ ] viec mot\\n- [x] viec hai\\n- bullet thuong',
+    code: '',
+    tags: ['test'],
+    pinned: false
+  });
+  window.__testMdId = n.id;
+  window.GardenStore.setAdminMode(false);
+})()`);
+await new Promise((r) => setTimeout(r, 200));
+
+const mdResult = await ev(`(() => {
+  const card = document.getElementById('note-' + window.__testMdId);
+  if (!card) return { ok: false, reason: 'card không render' };
+  const content = card.querySelector('.card-content');
+  return {
+    ok: true,
+    strongCount: content.querySelectorAll('strong').length,
+    inlineCode: content.querySelectorAll('code.inline-code').length,
+    checkItems: content.querySelectorAll('.check-item input[type="checkbox"]').length,
+    bullets: content.querySelectorAll('.md-list > li').length,
+    scriptTags: content.querySelectorAll('script').length,
+    imgTags: content.querySelectorAll('img').length,
+    hasOnerrorText: content.textContent.includes('onerror=alert')
+  };
+})()`);
+report(mdResult.ok === true && mdResult.strongCount === 1 && mdResult.inlineCode === 1,
+  `Markdown **đậm** + \`code\` render đúng (strong=${mdResult.strongCount}, code=${mdResult.inlineCode})`);
+report(mdResult.checkItems === 2 && mdResult.bullets >= 3,
+  `Checklist 2 ô + bullet list render (check=${mdResult.checkItems}, li=${mdResult.bullets})`);
+report(mdResult.scriptTags === 0 && mdResult.imgTags === 0 && mdResult.hasOnerrorText === true,
+  'Markdown an toàn: <img onerror> bị escape thành text, không tạo element');
+
+// Checklist: tích 1 ô -> localStorage -> nút Đặt lại -> xóa state
+const checkFlow = await ev(`(() => {
+  const card = document.getElementById('note-' + window.__testMdId);
+  const content = card.querySelector('.card-content');
+  const cb = content.querySelector('.check-item input[type="checkbox"]');
+  cb.click(); // tick ô đầu
+  const stored = JSON.parse(localStorage.getItem('tnhan_garden_v1_checks') || '{}');
+  const hasKey = Object.keys(stored).some((k) => k.startsWith(window.__testMdId + ':'));
+  const resetBtn = content.querySelector('.check-reset');
+  const resetExists = !!resetBtn;
+  if (resetBtn) resetBtn.click();
+  const storedAfter = JSON.parse(localStorage.getItem('tnhan_garden_v1_checks') || '{}');
+  const keysLeft = Object.keys(storedAfter).filter((k) => k.startsWith(window.__testMdId + ':')).length;
+  const cbAfter = card.querySelector('.check-item input[type="checkbox"]');
+  return { hasKey, resetExists, keysLeft, unchecked: cbAfter && !cbAfter.checked };
+})()`);
+report(checkFlow.hasKey === true, 'Checklist lưu trạng thái vào localStorage (key noteId:lineIdx)');
+report(checkFlow.resetExists === true && checkFlow.keysLeft === 0 && checkFlow.unchecked === true,
+  'Nút "Đặt lại" xóa state checklist và bỏ tích');
+
+// Reader Mode: mở bằng nút Đọc, kiểm nội dung, đóng bằng Esc (CDP phím thật)
+const readerOpen = await ev(`(() => {
+  const card = document.getElementById('note-' + window.__testMdId);
+  const readBtn = card.querySelector('.btn-read');
+  if (!readBtn) return { ok: false, reason: 'no btn-read' };
+  readBtn.click();
+  const d = document.getElementById('reader-dialog');
+  return {
+    ok: true,
+    isOpen: d.open === true,
+    hasTitle: (document.querySelector('#reader-body .reader-title') || {}).textContent === '__TEST_MD__',
+    hasMeta: !!document.querySelector('#reader-body .reader-meta'),
+    hasCheckbox: !!document.querySelector('#reader-body .check-item input[type="checkbox"]')
+  };
+})()`);
+report(readerOpen.ok === true && readerOpen.isOpen === true && readerOpen.hasTitle === true && readerOpen.hasMeta === true,
+  'Reader Mode mở đúng: tiêu đề + meta + nội dung');
+report(readerOpen.hasCheckbox === true, 'Reader Mode render checklist tương tác');
+
+// Đóng Reader bằng phím Esc thật qua CDP
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await new Promise((r) => setTimeout(r, 300));
+const readerClosed = await ev(`!document.getElementById('reader-dialog').open`);
+report(readerClosed === true, 'Reader Mode đóng bằng phím Esc');
+
+// Dọn note test
+await ev(`window.GardenStore.setAdminMode(true); window.GardenStore.deleteNote(window.__testMdId); window.GardenStore.setAdminMode(false);`);
 
 // 7. Không lỗi console / CSP / network
 await new Promise((r) => setTimeout(r, 800));

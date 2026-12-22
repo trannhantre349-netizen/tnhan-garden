@@ -432,6 +432,24 @@
     </div>
   </dialog>
 
+  <!-- ========================================================================
+       MODAL 8: READER MODE - Đọc chi tiết thẻ (Khách & Admin)
+       ======================================================================== -->
+  <dialog id="reader-dialog" class="reader-dialog" aria-labelledby="reader-dialog-title">
+    <div class="dialog-header">
+      <h2 id="reader-dialog-title" class="dialog-title">Đọc thẻ ghi chú</h2>
+      <div class="reader-header-actions">
+        <button type="button" id="btn-reader-font-dec" class="btn-icon" title="Thu nhỏ chữ (A-)" aria-label="Thu nhỏ chữ">A-</button>
+        <button type="button" id="btn-reader-font-inc" class="btn-icon" title="Phóng to chữ (A+)" aria-label="Phóng to chữ">A+</button>
+        <button type="button" id="btn-close-reader" class="btn-icon" aria-label="Đóng chế độ đọc">✕</button>
+      </div>
+    </div>
+
+    <div class="dialog-body reader-body reader-fs-normal" id="reader-body">
+      <!-- Nội dung thẻ được render động bằng JS -->
+    </div>
+  </dialog>
+
   <!-- Container thông báo Toast nổi -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
