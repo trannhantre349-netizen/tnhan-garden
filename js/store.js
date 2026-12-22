@@ -323,6 +323,43 @@
       return true;
     }
 
+    restoreNote(note, index) {
+      if (!this._admin) return false;
+      if (!note || this.notes.some((n) => n.id === note.id)) return false;
+
+      const copy = JSON.parse(JSON.stringify(note));
+      const pos = Number.isInteger(index)
+        ? Math.max(0, Math.min(index, this.notes.length))
+        : this.notes.length;
+      this.notes.splice(pos, 0, copy);
+      this._saveToStorage(this.notes);
+      this._notify();
+      return true;
+    }
+
+    /* Chỉ THÊM các thẻ mẫu còn thiếu (so khớp theo id) — không ghi đè
+       ghi chú cá nhân hay thẻ mẫu người dùng đã tự chỉnh sửa. */
+    syncNewDefaultTips() {
+      if (!this._admin) return 0;
+      const defaults = Array.isArray(window.DEFAULT_TIPS) ? window.DEFAULT_TIPS : [];
+      const existingIds = new Set(this.notes.map((n) => n.id));
+      let added = 0;
+
+      defaults.forEach((d) => {
+        if (d && d.id && !existingIds.has(d.id)) {
+          this.notes.push(JSON.parse(JSON.stringify(d)));
+          added++;
+        }
+      });
+
+      if (added > 0) {
+        this._saveToStorage(this.notes);
+        this._syncCategories();
+        this._notify();
+      }
+      return added;
+    }
+
     duplicateNote(id) {
       if (!this._admin) return null;
       const source = this.getById(id);

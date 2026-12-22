@@ -1154,6 +1154,67 @@ dialog::backdrop {
 }
 
 /* ==========================================================================
+   v8 - Toast có nút Hoàn tác & ô nhập biến {{...}} trong khối lệnh
+   ========================================================================== */
+.toast-action-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 480px);
+}
+
+.toast-action {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: var(--accent-blue);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.toast-action:hover {
+  background: var(--accent-blue-hover);
+}
+
+.code-vars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 10px 0;
+}
+
+.code-var-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+}
+
+.code-var-tag {
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.code-var-input {
+  width: 96px;
+  max-width: 34vw;
+  padding: 3px 7px;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.code-var-input:focus {
+  border-color: var(--accent-blue);
+}
+
+/* ==========================================================================
    v6 - In ấn (@media print): bản sạch cho giấy A4 / lưu PDF
    ========================================================================== */
 @media print {

@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v7';
+const EXPECTED_CACHE = 'tnhan-garden-v8';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -324,6 +324,32 @@ const searchXoaRac = await ev(`(() => {
 report(searchXoaRac > 0, `Tìm kiếm không dấu 'xoa rac' -> ${searchXoaRac} kết quả`);
 await ev('window.GardenSearch.close()');
 
+// 2b. Bấm Sao chép -> ghi nhận usage -> filter "Hay dùng"
+const copyUsage = await ev(`(async () => {
+  const btn = document.querySelector('.note-card .btn-copy');
+  if (!btn) return { ok: false, reason: 'no copy btn' };
+  btn.click();
+  await new Promise((r) => setTimeout(r, 80));
+  const raw = localStorage.getItem('tnhan_garden_v1_usage');
+  const map = raw ? JSON.parse(raw) : {};
+  const used = Object.values(map).some((u) => u.useCount > 0);
+  const hayPill = [...document.querySelectorAll('.filter-pill')]
+    .find((p) => p.textContent.includes('Hay dùng'));
+  if (!hayPill) return { ok: false, reason: 'no hay-dung pill', used };
+  hayPill.click();
+  await new Promise((r) => setTimeout(r, 80));
+  const count = document.querySelectorAll('.note-card').length;
+  const status = document.getElementById('status-info').textContent;
+  const allPill = [...document.querySelectorAll('.filter-pill')]
+    .find((p) => p.textContent.trim().startsWith('Tất cả'));
+  if (allPill) allPill.click();
+  return { ok: true, used, count, status };
+})()`);
+report(copyUsage.ok === true && copyUsage.used === true,
+  `Bấm Sao chép ghi nhận usage (localStorage): ${copyUsage.used}`);
+report(copyUsage.count > 0 && String(copyUsage.status).includes('Hay dùng'),
+  `Filter "Hay dùng" -> ${copyUsage.count} thẻ | ${copyUsage.status || copyUsage.reason}`);
+
 // 3. Lọc theo #tag
 const tagResult = await ev(`(() => {
   const pill = document.querySelector('.note-card .tag-pill');
@@ -384,6 +410,70 @@ report(overflow.docScroll <= 390 && overflow.bodyScroll <= 390,
 // 6. Cache Service Worker v7
 report(Array.isArray(cacheKeys) && cacheKeys.includes(EXPECTED_CACHE),
   `caches.keys() chứa '${EXPECTED_CACHE}': ${JSON.stringify(cacheKeys)}`);
+
+// 6b. (Store-level, bật cờ admin trong bộ nhớ test) syncNewDefaultTips + biến động {{...}}
+const adminTests = await ev(`(async () => {
+  const out = {};
+  window.GardenStore.setAdminMode(true);
+
+  // --- syncNewDefaultTips: chỉ thêm thẻ thiếu, giữ ghi chú riêng ---
+  window.GardenStore.addNote({ title: '__CUSTOM_KEEP__', category: 'Đời sống', content: 'ghi chú riêng của user' });
+  const victim = window.GardenStore.getAll().find((n) => n.id === 'tip-excel-xlookup');
+  if (victim) window.GardenStore.deleteNote(victim.id);
+  const added1 = window.GardenStore.syncNewDefaultTips();
+  const added2 = window.GardenStore.syncNewDefaultTips();
+  const all = window.GardenStore.getAll();
+  out.sync = {
+    added1,
+    added2,
+    customKept: all.some((n) => n.title === '__CUSTOM_KEEP__'),
+    defaultRestored: all.some((n) => n.id === 'tip-excel-xlookup'),
+    total: all.length
+  };
+
+  // --- Biến động {{IP}} / {{PORT}} ---
+  let copiedText = null;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText = (t) => { copiedText = t; return Promise.resolve(); };
+  }
+  const ph = window.GardenStore.addNote({
+    title: '__TEST_PH__',
+    category: 'Đời sống',
+    code: 'ping {{IP}} -p {{PORT}}'
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const card = document.getElementById('note-' + ph.id);
+  if (!card) {
+    out.ph = { ok: false, reason: 'card không render' };
+  } else {
+    const inputs = card.querySelectorAll('.code-var-input');
+    if (inputs.length !== 2) {
+      out.ph = { ok: false, reason: 'inputs=' + inputs.length };
+    } else {
+      inputs[0].value = '192.168.1.50';
+      inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+      inputs[1].value = '9100';
+      inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
+      const codeText = card.querySelector('.code-wrapper code').textContent;
+      card.querySelector('.btn-copy').click();
+      await new Promise((r) => setTimeout(r, 80));
+      out.ph = { ok: true, codeText, copiedText };
+    }
+  }
+  window.GardenStore.deleteNote(ph.id);
+  window.GardenStore.setAdminMode(false);
+  return out;
+})()`);
+
+report(adminTests.sync && adminTests.sync.added1 === 1 && adminTests.sync.added2 === 0,
+  `syncNewDefaultTips: thêm ${adminTests.sync ? adminTests.sync.added1 : '?'} thẻ, lần 2 = ${adminTests.sync ? adminTests.sync.added2 : '?'}`);
+report(adminTests.sync && adminTests.sync.customKept === true && adminTests.sync.defaultRestored === true,
+  'syncNewDefaultTips: giữ ghi chú riêng + khôi phục thẻ mẫu bị xóa');
+const phOk = adminTests.ph && adminTests.ph.ok === true &&
+  String(adminTests.ph.codeText).includes('192.168.1.50') &&
+  String(adminTests.ph.codeText).includes('9100') &&
+  (adminTests.ph.copiedText === null || String(adminTests.ph.copiedText).includes('192.168.1.50'));
+report(phOk === true, `Biến {{IP}}/{{PORT}} thay thế đúng (code: "${adminTests.ph && adminTests.ph.codeText}")`);
 
 // 7. Không lỗi console / CSP / network
 await new Promise((r) => setTimeout(r, 800));

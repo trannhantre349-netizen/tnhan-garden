@@ -8,6 +8,9 @@
   let activeTagFilter = '';
   let sortMode = 'newest';
   let lastRenderedNotes = [];
+  let pendingUndo = null; // { note, index, token } chờ Hoàn tác xóa thẻ
+  const placeholderValues = {}; // key: `${noteId}:${VAR}` -> giá trị nhập tạm trong phiên
+  const USAGE_KEY = 'tnhan_garden_v1_usage';
 
   // Khởi tạo các phần tử DOM chính
   let categoryFilterListEl;
@@ -52,6 +55,7 @@
   let btnTriggerImport;
   let inputImportFile;
   let btnRestoreDefaults;
+  let btnSyncDefaults;
   let exportPassword;
   let importPassword;
   let importPasswordGroup;
@@ -87,6 +91,111 @@
   let categoryListEl;
   let btnChangePassword;
   let btnDoneCategories;
+
+  /* ==========================================================================
+     Theo dõi mức độ dùng (Sao chép) - tách riêng khỏi dữ liệu thẻ
+     ========================================================================== */
+  function getUsageMap() {
+    try {
+      const raw = localStorage.getItem(USAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function recordUsage(noteId) {
+    if (!noteId) return;
+    try {
+      const map = getUsageMap();
+      const cur = map[noteId] || { useCount: 0, lastUsedAt: 0 };
+      cur.useCount = (cur.useCount || 0) + 1;
+      cur.lastUsedAt = Date.now();
+      map[noteId] = cur;
+      localStorage.setItem(USAGE_KEY, JSON.stringify(map));
+    } catch (err) {
+      // localStorage đầy/lỗi -> bỏ qua, không ảnh hưởng tính năng chính
+    }
+  }
+
+  function getFrequentNotes() {
+    const usage = getUsageMap();
+    return window.GardenStore.getAll()
+      .filter((n) => usage[n.id] && usage[n.id].useCount > 0)
+      .sort((a, b) => {
+        const ua = usage[a.id];
+        const ub = usage[b.id];
+        return (ub.useCount - ua.useCount) || (ub.lastUsedAt - ua.lastUsedAt);
+      });
+  }
+
+  /* ==========================================================================
+     Toast có nút hành động (Hoàn tác xóa thẻ)
+     ========================================================================== */
+  function showToastAction(message, actionLabel, onAction, duration = 6000) {
+    if (!toastContainerEl) return;
+
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-action-wrap';
+
+    const textSpan = document.createElement('span');
+    textSpan.textContent = message;
+
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'toast-action';
+    actionBtn.textContent = actionLabel;
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      toast.classList.remove('show');
+      setTimeout(() => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 250);
+    };
+
+    actionBtn.addEventListener('click', () => {
+      dismiss();
+      if (typeof onAction === 'function') onAction();
+    });
+
+    toast.appendChild(textSpan);
+    toast.appendChild(actionBtn);
+    toastContainerEl.appendChild(toast);
+
+    requestAnimationFrame(() => {
+      toast.classList.add('show');
+    });
+
+    setTimeout(dismiss, duration);
+  }
+
+  /* ==========================================================================
+     Biến số động {{BIEN}} trong khối lệnh
+     ========================================================================== */
+  const PLACEHOLDER_RE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
+
+  function extractPlaceholders(code) {
+    if (!code || typeof code !== 'string') return [];
+    const found = new Set();
+    let m;
+    PLACEHOLDER_RE.lastIndex = 0;
+    while ((m = PLACEHOLDER_RE.exec(code)) !== null) {
+      found.add(m[1]);
+    }
+    return Array.from(found);
+  }
+
+  function resolveCodePlaceholders(code, noteId) {
+    if (!code) return '';
+    return code.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (full, varName) => {
+      const val = placeholderValues[`${noteId}:${varName}`];
+      return val && val.trim() ? val.trim() : full;
+    });
+  }
 
   /* ==========================================================================
      Hệ thống thông báo Toast nổi
@@ -238,7 +347,8 @@
     }
 
     const counts = window.GardenStore.getCategoryCounts();
-    const categories = ['Tất cả', 'Đã ghim', ...window.GardenStore.getCategories()];
+    const categories = ['Tất cả', 'Đã ghim', 'Hay dùng', ...window.GardenStore.getCategories()];
+    const frequentCount = getFrequentNotes().length;
 
     // Nếu chủ đề đang chọn bị xóa, quay về "Tất cả"
     if (!categories.includes(currentCategory)) {
@@ -259,6 +369,8 @@
         countSpan.textContent = counts.all;
       } else if (cat === 'Đã ghim') {
         countSpan.textContent = counts.pinned;
+      } else if (cat === 'Hay dùng') {
+        countSpan.textContent = frequentCount;
       } else {
         countSpan.textContent = counts[cat] || 0;
       }
@@ -284,7 +396,20 @@
       notesGridEl.removeChild(notesGridEl.firstChild);
     }
 
-    let notes = window.GardenStore.filterNotes(currentCategory, activeSearchQuery);
+    let notes;
+    if (currentCategory === 'Hay dùng') {
+      // Lọc theo lượt sao chép: nhiều dùng trước, rồi thời gian gần nhất
+      const usage = getUsageMap();
+      notes = window.GardenStore.filterNotes('Tất cả', activeSearchQuery)
+        .filter((n) => usage[n.id] && usage[n.id].useCount > 0)
+        .sort((a, b) => {
+          const ua = usage[a.id];
+          const ub = usage[b.id];
+          return (ub.useCount - ua.useCount) || (ub.lastUsedAt - ua.lastUsedAt);
+        });
+    } else {
+      notes = window.GardenStore.filterNotes(currentCategory, activeSearchQuery);
+    }
 
     // Lọc theo tag chính xác (bấm vào #tag trên thẻ)
     if (activeTagFilter) {
@@ -294,7 +419,10 @@
       );
     }
 
-    notes = applyNoteSort(notes);
+    // "Hay dùng" đã sort theo usage — các chế độ khác sort thường (ghim lên đầu)
+    if (currentCategory !== 'Hay dùng') {
+      notes = applyNoteSort(notes);
+    }
     lastRenderedNotes = notes;
 
     // Cập nhật thanh trạng thái
@@ -382,9 +510,51 @@
         const codeWrapper = document.createElement('div');
         codeWrapper.className = 'code-wrapper';
 
+        const placeholders = extractPlaceholders(note.code);
+
+        // Hàng ô nhập cho biến {{...}} (dùng được cả Khách lẫn Admin)
+        if (placeholders.length > 0) {
+          const varsRow = document.createElement('div');
+          varsRow.className = 'code-vars';
+
+          placeholders.forEach((varName) => {
+            const field = document.createElement('label');
+            field.className = 'code-var-field';
+
+            const varTag = document.createElement('span');
+            varTag.className = 'code-var-tag';
+            varTag.textContent = '{{' + varName + '}}';
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'code-var-input';
+            input.placeholder = varName;
+            input.autocomplete = 'off';
+            input.spellcheck = false;
+            input.value = placeholderValues[`${note.id}:${varName}`] || '';
+            input.setAttribute('aria-label', `Giá trị cho biến ${varName}`);
+
+            input.addEventListener('input', () => {
+              const v = input.value;
+              if (v) {
+                placeholderValues[`${note.id}:${varName}`] = v;
+              } else {
+                delete placeholderValues[`${note.id}:${varName}`];
+              }
+              codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
+            });
+
+            field.appendChild(varTag);
+            field.appendChild(input);
+            varsRow.appendChild(field);
+          });
+
+          codeWrapper.appendChild(varsRow);
+        }
+
         const preEl = document.createElement('pre');
         const codeEl = document.createElement('code');
-        codeEl.textContent = note.code;
+        codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
         preEl.appendChild(codeEl);
 
         const copyBtn = document.createElement('button');
@@ -395,7 +565,8 @@
 
         copyBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          copyToClipboard(note.code, copyBtn);
+          recordUsage(note.id);
+          copyToClipboard(resolveCodePlaceholders(note.code, note.id), copyBtn);
         });
 
         codeWrapper.appendChild(preEl);
@@ -467,12 +638,27 @@
           e.stopPropagation();
           showConfirm({
             title: 'Xóa thẻ ghi chú',
-            message: `Bạn có chắc chắn muốn xóa thẻ "${note.title}" không? Thao tác này không thể hoàn tác.`,
+            message: `Bạn có chắc chắn muốn xóa thẻ "${note.title}" không?`,
             okText: 'Xóa ngay',
             isDanger: true,
             onConfirm: () => {
+              const allNotes = window.GardenStore.getAll();
+              const noteIndex = allNotes.findIndex((n) => n.id === note.id);
+              const snapshot = JSON.parse(JSON.stringify(note));
+              const token = {};
+
               window.GardenStore.deleteNote(note.id);
-              showToast('Đã xóa thẻ ghi chú', 'success');
+              pendingUndo = { note: snapshot, index: noteIndex, token };
+
+              showToastAction(`Đã xóa "${note.title}"`, 'Hoàn tác', () => {
+                if (pendingUndo && pendingUndo.token === token) {
+                  const restored = window.GardenStore.restoreNote(pendingUndo.note, pendingUndo.index);
+                  pendingUndo = null;
+                  if (restored) {
+                    showToast('Đã hoàn tác — khôi phục thẻ ghi chú', 'success');
+                  }
+                }
+              }, 6000);
             }
           });
         });
@@ -611,7 +797,7 @@
     noteForm.reset();
     formNoteId.value = '';
     noteDialogTitle.textContent = 'Thêm ghi chú mới';
-    if (currentCategory !== 'Tất cả' && currentCategory !== 'Đã ghim' &&
+    if (currentCategory !== 'Tất cả' && currentCategory !== 'Đã ghim' && currentCategory !== 'Hay dùng' &&
         window.GardenStore.getCategories().includes(currentCategory)) {
       formNoteCategory.value = currentCategory;
     } else {
@@ -885,6 +1071,15 @@
       }
     };
     reader.readAsText(file);
+  }
+
+  function handleSyncDefaults() {
+    const added = window.GardenStore.syncNewDefaultTips();
+    if (added > 0) {
+      showToast(`Đã thêm ${added} thẻ mẫu mới vào kho của bạn!`, 'success');
+    } else {
+      showToast('Đã có đủ tất cả thẻ mẫu mới nhất', 'normal');
+    }
   }
 
   function handleRestoreDefaults() {
@@ -1248,6 +1443,7 @@
     btnTriggerImport = document.getElementById('btn-trigger-import');
     inputImportFile = document.getElementById('input-import-file');
     btnRestoreDefaults = document.getElementById('btn-restore-defaults');
+    btnSyncDefaults = document.getElementById('btn-sync-defaults');
     exportPassword = document.getElementById('export-password');
     importPassword = document.getElementById('import-password');
     importPasswordGroup = document.getElementById('import-password-group');
@@ -1394,6 +1590,9 @@
     }
     if (btnExportMd) {
       btnExportMd.addEventListener('click', handleExportMarkdown);
+    }
+    if (btnSyncDefaults) {
+      btnSyncDefaults.addEventListener('click', handleSyncDefaults);
     }
     if (btnTriggerImport) {
       btnTriggerImport.addEventListener('click', () => {
