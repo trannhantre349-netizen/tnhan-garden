@@ -1,0 +1,19 @@
+{
+  "name": "TNhan Garden - Kho Mẹo Cá Nhân",
+  "short_name": "TNhan Garden",
+  "description": "Sổ tay Digital Garden, kho mẹo cá nhân và wiki mini offline-first",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1329",
+  "theme_color": "#0BABFB",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

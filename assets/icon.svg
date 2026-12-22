@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1329"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0BABFB"/>
+    </linearGradient>
+    <linearGradient id="amberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <!-- Background squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bgGrad)" stroke="#334155" stroke-width="8"/>
+
+  <!-- Subtle glow circles -->
+  <circle cx="150" cy="150" r="110" fill="#0BABFB" opacity="0.12"/>
+  <circle cx="360" cy="360" r="110" fill="#F59E0B" opacity="0.12"/>
+
+  <!-- Monogram NT Graphic -->
+  <g filter="url(#shadow)">
+    <!-- Letter N in Blue -->
+    <path d="M 112 376 L 112 136 L 168 136 L 252 284 L 252 136 L 296 136 L 296 376 L 244 376 L 156 222 L 156 376 Z" fill="url(#blueGrad)"/>
+
+    <!-- Letter T in Amber overlapping dynamically -->
+    <path d="M 276 136 L 416 136 L 416 186 L 372 186 L 372 376 L 320 376 L 320 186 L 276 186 Z" fill="url(#amberGrad)"/>
+    
+    <!-- Accent leaf / seed dot symbolizing garden & knowledge -->
+    <path d="M 390 102 C 404 88 430 84 438 86 C 440 94 436 120 422 134 C 408 148 382 152 374 150 C 372 142 376 116 390 102 Z" fill="#10B981"/>
+  </g>
+</svg>
