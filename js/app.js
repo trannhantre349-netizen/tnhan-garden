@@ -83,7 +83,7 @@
   // FIXED_ADMIN_HASH dạng "salt:hashSHA256" (hash của chuỗi "salt:mật-khẩu").
   // Đổi mật khẩu: chạy lệnh Node sau rồi dán kết quả vào đây —
   //   node -e "const c=require('crypto');const s=c.randomBytes(16).toString('hex');console.log(s+':'+c.createHash('sha256').update(s+':MAT_KHAU_MOI').digest('hex'))"
-  const FIXED_ADMIN_HASH = '00c55b43d35c33d8457cc645deb82236:0c1aed7f2eb98df6162594a471c702f2a214ae0b2df1ed6ae32dddf6de5e80e1';
+  const FIXED_ADMIN_HASH = 'a7f767d77664ead29996d1a21de04325:99fbf70c826aa9bbaae81b684f95749b99a031c5899ac7bf9cc46bf72008e262';
   const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
   const LEGACY_ADMIN_HASH_KEY = 'tnhan_garden_v1_admin_hash'; // key cũ, chỉ dọn 1 lần
   let isAdminMode = false;
