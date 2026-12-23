@@ -87,6 +87,8 @@
   const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
   const LEGACY_ADMIN_HASH_KEY = 'tnhan_garden_v1_admin_hash'; // key cũ, chỉ dọn 1 lần
   let isAdminMode = false;
+  let isAuthSubmitting = false; // chống handleAuthSubmit chạy chồng khi giữ Enter
+  let lastAdminLoginAt = 0;     // mốc đăng nhập gần nhất — chặn Enter/click "ma" đăng xuất ngay
 
   // Nút & Dialog Admin
   let btnHeaderAuth;
@@ -1473,18 +1475,20 @@
   }
 
   async function handleAuthSubmit() {
-    const pw = authPassword.value;
-    if (!pw) {
-      showToast('Vui lòng nhập mật khẩu!', 'error');
-      authPassword.focus();
-      return;
-    }
-    if (pw.length < 4) {
-      showToast('Mật khẩu tối thiểu 4 ký tự!', 'error');
-      return;
-    }
-
+    if (isAuthSubmitting) return; // Enter bị giữ/nhấn lặp không gọi chồng
+    isAuthSubmitting = true;
     try {
+      const pw = authPassword.value;
+      if (!pw) {
+        showToast('Vui lòng nhập mật khẩu!', 'error');
+        authPassword.focus();
+        return;
+      }
+      if (pw.length < 4) {
+        showToast('Mật khẩu tối thiểu 4 ký tự!', 'error');
+        return;
+      }
+
       // Đối chiếu với hash CỐ ĐỊNH — không còn luồng tự đặt mật khẩu
       const sep = FIXED_ADMIN_HASH.indexOf(':');
       const salt = sep > 0 ? FIXED_ADMIN_HASH.slice(0, sep) : '';
@@ -1501,19 +1505,41 @@
         return;
       }
       isAdminMode = true;
+      lastAdminLoginAt = Date.now();
       closeDialog(authDialog);
       applyAdminMode();
+      // Tránh focus trả về #btn-header-auth (Enter/click "ma" sẽ đăng xuất ngay)
+      if (btnHeaderAuth && typeof btnHeaderAuth.blur === 'function') {
+        btnHeaderAuth.blur();
+      }
+      setTimeout(() => {
+        if (btnHeaderAuth && document.activeElement === btnHeaderAuth) {
+          btnHeaderAuth.blur();
+        }
+      }, 0);
       showToast('Đã đăng nhập chế độ Admin', 'success');
     } catch (err) {
       showToast('Lỗi xác thực: ' + err.message, 'error');
+    } finally {
+      isAuthSubmitting = false;
     }
   }
 
   function handleAuthButtonClick() {
     if (isAdminMode) {
-      isAdminMode = false;
-      applyAdminMode();
-      showToast('Đã chuyển về chế độ Khách (chỉ đọc)', 'normal');
+      // Bỏ qua click/Enter phát sinh ngay sau khi đăng nhập (focus trả về nút)
+      if (Date.now() - lastAdminLoginAt < 1200) return;
+      showConfirm({
+        title: 'Đăng xuất Admin',
+        message: 'Bạn có chắc chắn muốn thoát chế độ Admin và quay về chế độ Khách (chỉ đọc)?',
+        okText: 'Đăng xuất',
+        isDanger: false,
+        onConfirm: () => {
+          isAdminMode = false;
+          applyAdminMode();
+          showToast('Đã chuyển về chế độ Khách (chỉ đọc)', 'normal');
+        }
+      });
       return;
     }
     openAuthDialog();
@@ -1531,10 +1557,10 @@
     if (btnEmptyAdd) btnEmptyAdd.classList.toggle('hidden', !admin);
 
     if (authButtonLabel) {
-      authButtonLabel.textContent = admin ? 'Admin' : 'Đăng nhập';
+      authButtonLabel.textContent = admin ? 'Admin · Thoát' : 'Đăng nhập';
     }
     if (btnHeaderAuth) {
-      btnHeaderAuth.title = admin ? 'Admin (bấm để đăng xuất)' : 'Đăng nhập chế độ Admin';
+      btnHeaderAuth.title = admin ? 'Đang ở chế độ Admin — bấm để đăng xuất' : 'Đăng nhập chế độ Admin';
       btnHeaderAuth.setAttribute('aria-label', admin ? 'Đăng xuất Admin' : 'Đăng nhập Admin');
     }
   }
@@ -2054,15 +2080,21 @@
     if (btnAuthSubmit) {
       btnAuthSubmit.addEventListener('click', handleAuthSubmit);
     }
+    // v15: Enter trong ô mật khẩu — chặn IME composition, preventDefault,
+    // chặn phím lặp (e.repeat) và chống submit chồng bằng isAuthSubmitting
+    const handleAuthEnter = (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.isComposing) return; // đang gõ bộ gõ tiếng Việt (IME) thì bỏ qua
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return; // giữ phím Enter không gọi submit nhiều lần
+      handleAuthSubmit();
+    };
     if (authPassword) {
-      authPassword.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') handleAuthSubmit();
-      });
+      authPassword.addEventListener('keydown', handleAuthEnter);
     }
     if (authPasswordConfirm) {
-      authPasswordConfirm.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') handleAuthSubmit();
-      });
+      authPasswordConfirm.addEventListener('keydown', handleAuthEnter);
     }
 
     // Nút Quản lý chủ đề (Admin)

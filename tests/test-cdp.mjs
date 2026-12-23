@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v13';
+const EXPECTED_CACHE = 'tnhan-garden-v15';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -664,6 +664,38 @@ report(linkRender.onlyOk === true && linkRender.noPreEmpty === true,
   'Thẻ chỉ có URL (không code) vẫn hiện nút "Mở liên kết", không render pre rỗng');
 report(linkRender.codeOk === true, 'Thẻ có code+URL: nút link nằm trong code-wrapper cạnh Sao chép');
 
+// 6e0. (v15) Mock crypto.subtle.digest trong trình duyệt test — KHÔNG sửa source.
+// digest chỉ trả hash "đúng" khi input kết thúc bằng ':dk-test-1234' (sentinel),
+// mọi input khác trả về 32 byte 0 -> mật khẩu sai vẫn bị từ chối như thật.
+const mockDigest = await ev(`(async () => {
+  try {
+    const src = await (await fetch('./js/app.js')).text();
+    const m = src.match(/FIXED_ADMIN_HASH\\s*=\\s*'([0-9a-fA-F]+):([0-9a-fA-F]+)'/);
+    if (!m) return { ok: false, reason: 'không tìm thấy FIXED_ADMIN_HASH' };
+    const expectedHex = m[2];
+    const dec = new TextDecoder();
+    const fakeDigest = async (algo, data) => {
+      const text = dec.decode(data);
+      const out = new Uint8Array(32);
+      if (text.endsWith(':dk-test-1234')) {
+        for (let i = 0; i < 32; i++) out[i] = parseInt(expectedHex.substr(i * 2, 2), 16);
+      }
+      return out.buffer;
+    };
+    const fakeSubtle = { digest: fakeDigest };
+    let target = Crypto.prototype;
+    let desc = Object.getOwnPropertyDescriptor(target, 'subtle');
+    if (!desc) { target = window.crypto; desc = Object.getOwnPropertyDescriptor(target, 'subtle'); }
+    if (!desc) return { ok: false, reason: 'không tìm thấy descriptor subtle' };
+    window.__origSubtleDesc = { target, desc };
+    Object.defineProperty(target, 'subtle', { configurable: true, get() { return fakeSubtle; } });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: String(e) };
+  }
+})()`);
+report(mockDigest.ok === true, `Mock crypto.subtle.digest cho test auth (${mockDigest.reason || 'OK'})`);
+
 // 6e. (v11) Auth cố định: localStorage trống -> login mode, sai MK bị từ chối
 const authFixed = await ev(`(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -705,13 +737,21 @@ const authFixed = await ev(`(async () => {
   await sleep(100);
   document.getElementById('btn-header-auth').click();
   await sleep(120);
-  document.getElementById('auth-password').value = 'TnhanGarden2024';
+  document.getElementById('auth-password').value = 'dk-test-1234';
   clickInDialog(document.getElementById('btn-auth-submit'));
   await sleep(400);
   out.loginOk = !document.getElementById('btn-header-add').classList.contains('hidden');
-  // Đăng xuất lại để bulk test bên dưới tự đăng nhập
+  out.labelAfterLogin = document.getElementById('auth-button-label').textContent;
+
+  // Đăng xuất lại — v15: phải qua confirm dialog (chờ >1.2s để qua guard)
+  await sleep(1300);
   document.getElementById('btn-header-auth').click();
-  await sleep(200);
+  await sleep(150);
+  out.confirmShown = document.getElementById('confirm-dialog').open === true;
+  document.getElementById('btn-confirm-ok').click();
+  await sleep(250);
+  out.loggedOut = document.getElementById('btn-header-add').classList.contains('hidden');
+  out.labelAfterLogout = document.getElementById('auth-button-label').textContent;
   return out;
 })()`);
 report(authFixed.dialogOpen === true && authFixed.title === 'Đăng nhập Admin' &&
@@ -720,6 +760,77 @@ report(authFixed.dialogOpen === true && authFixed.title === 'Đăng nhập Admin
 report(authFixed.stillGuest === true && authFixed.dialogStillOpen === true,
   `v11: sai mật khẩu "nhan123" bị từ chối, vẫn ở chế độ Khách (stillGuest=${authFixed.stillGuest}, dialogOpen=${authFixed.dialogStillOpen}, toast="${authFixed.toastText}", pw="${authFixed.pwVal}")`);
 report(authFixed.loginOk === true, 'v11: đúng mật khẩu cố định -> vào được Admin');
+report(authFixed.labelAfterLogin === 'Admin · Thoát',
+  `v15: nhãn nút auth khi Admin = "${authFixed.labelAfterLogin}"`);
+report(authFixed.confirmShown === true && authFixed.loggedOut === true &&
+       authFixed.labelAfterLogout === 'Đăng nhập',
+  'v15: đăng xuất Admin phải qua confirm dialog');
+
+// 6f. (v15) Nhấn Enter trong auth-dialog không còn tự đăng xuất về Khách
+// Mở dialog, nhập mật khẩu sentinel, gửi Enter THẬT qua CDP
+await ev(`(() => {
+  document.getElementById('btn-header-auth').click();
+})()`);
+await new Promise((r) => setTimeout(r, 200));
+await ev(`(() => {
+  const pw = document.getElementById('auth-password');
+  pw.focus();
+  pw.value = 'dk-test-1234';
+})()`);
+// Enter thật #1: submit đăng nhập
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await new Promise((r) => setTimeout(r, 500));
+const enterState1 = await ev(`(() => ({
+  admin: !document.getElementById('btn-header-add').classList.contains('hidden'),
+  label: document.getElementById('auth-button-label').textContent,
+  dialogOpen: document.getElementById('auth-dialog').open === true,
+  activeTag: document.activeElement ? document.activeElement.id || document.activeElement.tagName : ''
+}))()`);
+report(enterState1.admin === true && enterState1.dialogOpen === false &&
+       enterState1.label === 'Admin · Thoát',
+  `v15: Enter đăng nhập -> vào Admin, dialog đóng (label="${enterState1.label}", focus=${enterState1.activeTag})`);
+
+// Enter thật #2 ngay sau khi dialog đóng -> KHÔNG được đăng xuất
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await new Promise((r) => setTimeout(r, 400));
+const enterState2 = await ev(`(() => ({
+  admin: !document.getElementById('btn-header-add').classList.contains('hidden'),
+  label: document.getElementById('auth-button-label').textContent
+}))()`);
+report(enterState2.admin === true && enterState2.label === 'Admin · Thoát',
+  'v15: Enter ngay sau đăng nhập vẫn giữ Admin (không tự đăng xuất)');
+
+// Chờ >1.2s rồi bấm #btn-header-auth -> phải hiện confirm; Hủy vẫn Admin; Đồng ý mới về Khách
+await new Promise((r) => setTimeout(r, 1300));
+await ev(`document.getElementById('btn-header-auth').click()`);
+await new Promise((r) => setTimeout(r, 200));
+const confirmState = await ev(`(() => {
+  const open = document.getElementById('confirm-dialog').open === true;
+  if (open) document.getElementById('btn-confirm-cancel').click();
+  return { open };
+})()`);
+await new Promise((r) => setTimeout(r, 250));
+const afterCancel = await ev(`(() => ({
+  admin: !document.getElementById('btn-header-add').classList.contains('hidden'),
+  label: document.getElementById('auth-button-label').textContent
+}))()`);
+report(confirmState.open === true && afterCancel.admin === true && afterCancel.label === 'Admin · Thoát',
+  'v15: bấm Đăng xuất -> confirm hiện; Hủy vẫn giữ Admin');
+
+await ev(`document.getElementById('btn-header-auth').click()`);
+await new Promise((r) => setTimeout(r, 200));
+await ev(`(() => {
+  if (document.getElementById('confirm-dialog').open) document.getElementById('btn-confirm-ok').click();
+})()`);
+await new Promise((r) => setTimeout(r, 250));
+const afterConfirm = await ev(`(() => ({
+  guest: document.getElementById('btn-header-add').classList.contains('hidden'),
+  label: document.getElementById('auth-button-label').textContent
+}))()`);
+report(afterConfirm.guest === true && afterConfirm.label === 'Đăng nhập',
+  'v15: Đồng ý confirm -> về chế độ Khách');
 
 // Bulk Actions end-to-end: đăng nhập Admin -> Chọn nhiều -> đổi chủ đề -> xóa -> đăng xuất
 const bulkFlow = await ev(`(async () => {
@@ -729,7 +840,7 @@ const bulkFlow = await ev(`(async () => {
   // Đăng nhập Admin bằng mật khẩu cố định (login mode)
   document.getElementById('btn-header-auth').click();
   await sleep(120);
-  document.getElementById('auth-password').value = 'TnhanGarden2024';
+  document.getElementById('auth-password').value = 'dk-test-1234';
   const r = document.getElementById('auth-dialog').getBoundingClientRect();
   document.getElementById('btn-auth-submit').dispatchEvent(new MouseEvent('click', {
     bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2
@@ -770,9 +881,12 @@ const bulkFlow = await ev(`(async () => {
   await sleep(200);
   out.deletedOne = (window.GardenStore.getAll().length === before - 1);
 
-  // Đăng xuất -> về Khách, tắt Chọn nhiều
+  // Đăng xuất -> confirm dialog (v15) -> về Khách, tắt Chọn nhiều
   document.getElementById('btn-header-auth').click();
-  await sleep(250);
+  await sleep(200);
+  out.logoutConfirmShown = document.getElementById('confirm-dialog').open === true;
+  if (out.logoutConfirmShown) document.getElementById('btn-confirm-ok').click();
+  await sleep(300);
   out.guestAgain = document.getElementById('btn-header-add').classList.contains('hidden');
   out.bulkToggleHiddenAfter = document.getElementById('btn-bulk-toggle').classList.contains('hidden');
   out.bulkBarHiddenAfter = document.getElementById('bulk-bar').classList.contains('hidden');
@@ -787,9 +901,19 @@ report(bulkFlow.countText && /đã chọn/.test(bulkFlow.countText),
   `Bulk test: Chọn tất cả -> "${bulkFlow.countText}"`);
 report(bulkFlow.allLife === true, 'Bulk test: chuyển chủ đề hàng loạt áp dụng cho mọi thẻ đã chọn');
 report(bulkFlow.deletedOne === true, 'Bulk test: Xóa đã chọn xóa đúng 1 thẻ sau confirm');
+report(bulkFlow.logoutConfirmShown === true, 'Bulk test: đăng xuất hiện confirm dialog');
 report(bulkFlow.guestAgain === true && bulkFlow.bulkToggleHiddenAfter === true &&
        bulkFlow.bulkBarHiddenAfter === true && bulkFlow.noCheckbox === true,
   'Bulk test: đăng xuất về Khách, tắt Chọn nhiều, ẩn checkbox');
+
+// Khôi phục crypto.subtle gốc sau khi test auth xong
+await ev(`(() => {
+  const saved = window.__origSubtleDesc;
+  if (saved && saved.desc) {
+    Object.defineProperty(saved.target, 'subtle', saved.desc);
+  }
+  return true;
+})()`);
 
 // Dọn các note test URL/link
 await ev(`(() => {
