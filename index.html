@@ -313,6 +313,26 @@
         <button type="button" id="btn-restore-defaults" class="btn-secondary btn-card-delete">Khôi phục mẫu ban đầu</button>
         <button type="button" id="btn-sync-defaults" class="btn-secondary backup-btn-gap">Cập nhật thẻ mẫu mới (không ghi đè ghi chú của bạn)</button>
       </div>
+
+      <!-- Đồng bộ file repo GitHub (v17) -->
+      <div class="backup-card">
+        <h3 class="backup-title">4. Đồng bộ file GitHub (data/garden-notes.json)</h3>
+        <p class="backup-desc">
+          App tự nạp file này mỗi lần mở (không cần đăng nhập). Mỗi máy/mỗi trình duyệt có dữ liệu riêng — muốn đồng bộ thì xuất file rồi chép đè vào repo.
+        </p>
+        <label class="form-checkbox-label" for="repo-exclude-private">
+          <input type="checkbox" id="repo-exclude-private" class="form-checkbox" checked>
+          <span>Bỏ qua thẻ gắn <code>#private</code> / <code>#riengtu</code> khi xuất</span>
+        </label>
+        <div class="backup-actions">
+          <button type="button" id="btn-export-repo" class="btn-primary">Xuất garden-notes.json</button>
+          <button type="button" id="btn-check-repo" class="btn-secondary backup-btn-gap">Kiểm tra cập nhật ngay</button>
+        </div>
+        <p class="backup-desc backup-hint">
+          3 bước: <strong>1)</strong> Xuất file → <strong>2)</strong> chép đè vào <code>data/garden-notes.json</code> trong repo → <strong>3)</strong> <code>git push</code>.
+          Nếu repo công khai, đừng ghi mật khẩu, IP nội bộ hay thông tin nhạy cảm vào ghi chú.
+        </p>
+      </div>
     </div>
 
     <div class="dialog-footer">

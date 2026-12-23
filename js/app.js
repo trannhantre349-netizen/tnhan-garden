@@ -57,6 +57,9 @@
   // Backup Elements
   let btnExportJson;
   let btnExportMd;
+  let btnExportRepo;
+  let btnCheckRepo;
+  let repoExcludePrivate;
   let btnTriggerImport;
   let inputImportFile;
   let btnRestoreDefaults;
@@ -892,6 +895,11 @@
     codeEl.textContent = resolveCodePlaceholders(note.code, note.id);
     preEl.appendChild(codeEl);
 
+    // v17: thanh công cụ riêng phía TRÊN <pre> — nút Sao chép/Mở link
+    // không còn đè lên vùng cuộn dọc của pre
+    const toolbar = document.createElement('div');
+    toolbar.className = 'code-toolbar';
+
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'btn-copy';
@@ -904,11 +912,13 @@
       copyToClipboard(resolveCodePlaceholders(note.code, note.id), copyBtn);
     });
 
-    codeWrapper.appendChild(preEl);
-    codeWrapper.appendChild(copyBtn);
+    toolbar.appendChild(copyBtn);
     if (note.url) {
-      codeWrapper.appendChild(createLinkRowElement(note, true));
+      toolbar.appendChild(createLinkAnchor(note));
     }
+
+    codeWrapper.appendChild(toolbar);
+    codeWrapper.appendChild(preEl);
     return codeWrapper;
   }
 
@@ -1451,6 +1461,58 @@
     reader.readAsText(file);
   }
 
+  /* ==========================================================================
+     v17: Đồng bộ ghi chú qua ./data/garden-notes.json trong repo GitHub
+     ========================================================================== */
+  async function syncRepoNotesOnLoad(silent) {
+    try {
+      const res = await fetch('./data/garden-notes.json', { cache: 'no-store' });
+      if (!res || !res.ok) return null; // 404/offline -> bỏ qua êm
+      const payload = await res.json();
+      const result = window.GardenStore.mergeRepoNotes(payload);
+      const total = result.added + result.updated + result.removed;
+      if (total > 0 && !silent) {
+        showToast(
+          `Đã đồng bộ từ repo: +${result.added} mới, ~${result.updated} cập nhật, -${result.removed} xóa`,
+          'success'
+        );
+      }
+      return result;
+    } catch (err) {
+      return null; // JSON lỗi/mạng -> không xóa dữ liệu, không xả lỗi đỏ
+    }
+  }
+
+  function handleExportRepoNotes() {
+    const excludePrivate = repoExcludePrivate ? repoExcludePrivate.checked : true;
+    const payload = window.GardenStore.buildRepoNotesPayload({ excludePrivateTag: excludePrivate });
+    if (!payload) {
+      showToast('Chỉ chế độ Admin mới xuất được file đồng bộ', 'error');
+      return;
+    }
+    downloadBlob(
+      JSON.stringify(payload, null, 2),
+      'garden-notes.json',
+      'application/json;charset=utf-8'
+    );
+    showToast('Đã xuất garden-notes.json — chép đè vào data/ trong repo rồi git push', 'success');
+  }
+
+  async function handleCheckRepoUpdates() {
+    const result = await syncRepoNotesOnLoad(true);
+    if (result === null) {
+      showToast('Không tải được data/garden-notes.json (offline hoặc file chưa có)', 'normal');
+    } else {
+      const total = result.added + result.updated + result.removed;
+      showToast(
+        total > 0
+          ? `Đã đồng bộ: +${result.added} mới, ~${result.updated} cập nhật, -${result.removed} xóa`
+          : 'Đã mới nhất — không có thay đổi từ repo',
+        total > 0 ? 'success' : 'normal'
+      );
+    }
+  }
+
   function handleSyncDefaults() {
     const added = window.GardenStore.syncNewDefaultTips();
     if (added > 0) {
@@ -1912,6 +1974,9 @@
     // Backup elements
     btnExportJson = document.getElementById('btn-export-json');
     btnExportMd = document.getElementById('btn-export-md');
+    btnExportRepo = document.getElementById('btn-export-repo');
+    btnCheckRepo = document.getElementById('btn-check-repo');
+    repoExcludePrivate = document.getElementById('repo-exclude-private');
     btnTriggerImport = document.getElementById('btn-trigger-import');
     inputImportFile = document.getElementById('input-import-file');
     btnRestoreDefaults = document.getElementById('btn-restore-defaults');
@@ -2103,6 +2168,8 @@
     }
     if (btnExportMd) {
       btnExportMd.addEventListener('click', handleExportMarkdown);
+      btnExportRepo.addEventListener('click', handleExportRepoNotes);
+      btnCheckRepo.addEventListener('click', handleCheckRepoUpdates);
     }
     if (btnSyncDefaults) {
       btnSyncDefaults.addEventListener('click', handleSyncDefaults);
@@ -2194,7 +2261,20 @@
     isAdminMode = window.GardenStore.restoreAdminSession();
     applyAdminMode();
 
-    // 7. Đăng ký Service Worker
+    // 7. v17: nạp notes từ file repo (./data/garden-notes.json) — 404/offline bỏ qua êm
+    syncRepoNotesOnLoad(true).then((result) => {
+      if (result && result.added + result.updated + result.removed > 0) {
+        renderNotes();
+        renderSidebarCounts();
+        if (!isAdminMode) applyAdminMode();
+        showToast(
+          `Đã đồng bộ từ repo: +${result.added} mới, ~${result.updated} cập nhật, -${result.removed} xóa`,
+          'success'
+        );
+      }
+    });
+
+    // 8. Đăng ký Service Worker
     registerServiceWorker();
   });
 })(window);

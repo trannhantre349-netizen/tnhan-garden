@@ -1,5 +1,5 @@
 /* TNhan Garden v1 - Service Worker */
-const CACHE_NAME = 'tnhan-garden-v16';
+const CACHE_NAME = 'tnhan-garden-v17';
 
 const ASSETS = [
   './',
@@ -10,7 +10,8 @@ const ASSETS = [
   './js/search.js',
   './js/app.js',
   './manifest.webmanifest',
-  './assets/icon.svg'
+  './assets/icon.svg',
+  './data/garden-notes.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,6 +44,23 @@ self.addEventListener('fetch', (event) => {
   // Bỏ qua sớm mọi request không phải http(s): chrome-extension://, moz-extension://, data:, blob:...
   // tránh lỗi đỏ trên Console do Service Worker can thiệp vào tài nguyên của extension trình duyệt
   if (!event.request.url.startsWith('http')) {
+    return;
+  }
+
+  // v17: file đồng bộ ghi chú qua repo — luôn ưu tiên mạng, offline fallback cache
+  const isRepoData = new URL(event.request.url).pathname.endsWith('/data/garden-notes.json');
+  if (isRepoData) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' })
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
     return;
   }
 

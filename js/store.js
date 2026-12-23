@@ -7,6 +7,7 @@
   const FONT_SIZE_KEY = 'tnhan_garden_v1_fontsize';
   const CATEGORIES_KEY = 'tnhan_garden_v1_categories';
   const ADMIN_SESSION_KEY = 'tnhan_garden_v1_admin_session';
+  const DELETED_REPO_KEY = 'tnhan_garden_v1_deleted_repo_ids';
 
   const DEFAULT_CATEGORIES = [
     'Excel & Office',
@@ -371,9 +372,11 @@
       const idSet = new Set(Array.isArray(ids) ? ids : []);
       if (idSet.size === 0) return 0;
       const before = this.notes.length;
+      const removedNotes = this.notes.filter((n) => idSet.has(n.id));
       this.notes = this.notes.filter((n) => !idSet.has(n.id));
       const removed = before - this.notes.length;
       if (removed > 0) {
+        removedNotes.forEach((n) => this._markRepoDeleted(n.id));
         this._saveToStorage(this.notes);
         this._notify();
       }
@@ -386,6 +389,7 @@
       if (index === -1) return false;
 
       this.notes.splice(index, 1);
+      this._markRepoDeleted(id);
       this._saveToStorage(this.notes);
       this._notify();
       return true;
@@ -400,6 +404,7 @@
         ? Math.max(0, Math.min(index, this.notes.length))
         : this.notes.length;
       this.notes.splice(pos, 0, copy);
+      this._unmarkRepoDeleted(note.id); // Hoàn tác xóa -> gỡ tombstone repo
       this._saveToStorage(this.notes);
       this._notify();
       return true;
@@ -426,6 +431,180 @@
         this._notify();
       }
       return added;
+    }
+
+    /* ------------------------------------------------------------------
+       Tombstone: ghi nhớ id thẻ đã xóa để file repo không "hồi sinh" chúng
+       ------------------------------------------------------------------ */
+    _loadDeletedRepoIds() {
+      try {
+        const raw = localStorage.getItem(DELETED_REPO_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    _saveDeletedRepoIds(map) {
+      try {
+        localStorage.setItem(DELETED_REPO_KEY, JSON.stringify(map));
+      } catch (err) {
+        // localStorage không khả dụng
+      }
+    }
+
+    _markRepoDeleted(id) {
+      const map = this._loadDeletedRepoIds();
+      map[id] = Date.now();
+      this._saveDeletedRepoIds(map);
+    }
+
+    _unmarkRepoDeleted(id) {
+      const map = this._loadDeletedRepoIds();
+      if (id in map) {
+        delete map[id];
+        this._saveDeletedRepoIds(map);
+      }
+    }
+
+    /* ------------------------------------------------------------------
+       v17: Đồng bộ qua ./data/garden-notes.json trong repo GitHub
+       ------------------------------------------------------------------ */
+    _normalizeRepoNote(item) {
+      if (!item || typeof item !== 'object') return null;
+      const id = item.id !== undefined && item.id !== null ? String(item.id).trim() : '';
+      const title = String(item.title || '').trim();
+      if (!id || !title) return null;
+      const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+      return {
+        id,
+        title,
+        category: String(item.category || '').trim(),
+        content: String(item.content || '').trim(),
+        code: String(item.code || '').trim(),
+        url: this._sanitizeUrl(item.url),
+        tags: Array.isArray(item.tags)
+          ? item.tags.map((t) => String(t).trim()).filter(Boolean)
+          : this._parseTags(String(item.tags || '')),
+        pinned: Boolean(item.pinned),
+        createdAt: num(item.createdAt) || Date.now(),
+        updatedAt: num(item.updatedAt)
+      };
+    }
+
+    /* Gộp payload garden-notes.json vào dữ liệu cục bộ.
+       Chạy được cả khi là Khách (chỉ đọc vẫn nhận ghi chú mới từ repo).
+       Trả về { added, updated, removed }. */
+    mergeRepoNotes(payload) {
+      const result = { added: 0, updated: 0, removed: 0 };
+      if (!payload || typeof payload !== 'object') return result;
+
+      const repoUpdatedAt = typeof payload.updatedAt === 'number' ? payload.updatedAt : 0;
+      let changed = false;
+      let catsChanged = false;
+      const tombstones = this._loadDeletedRepoIds();
+      let tombstonesChanged = false;
+
+      // 1) Chủ đề mới từ repo — không bao giờ xóa chủ đề cục bộ
+      if (Array.isArray(payload.categories)) {
+        payload.categories.forEach((c) => {
+          const clean = this._normalizeCategoryName(String(c || ''));
+          if (!clean) return;
+          const lower = clean.toLowerCase();
+          if (!this.categories.some((x) => x.toLowerCase() === lower)) {
+            this.categories.push(clean);
+            catsChanged = true;
+            changed = true;
+          }
+        });
+      }
+
+      // 2) Xóa theo deletedNoteIds của repo (xử lý trước để chặn hồi sinh ở bước 3)
+      const deletedIds = Array.isArray(payload.deletedNoteIds) ? payload.deletedNoteIds : [];
+      deletedIds.forEach((entry) => {
+        const id = typeof entry === 'string' ? entry : (entry && entry.id ? String(entry.id) : '');
+        if (!id) return;
+        const idx = this.notes.findIndex((n) => n.id === id);
+        if (idx !== -1 && (this.notes[idx].updatedAt || 0) <= repoUpdatedAt) {
+          this.notes.splice(idx, 1);
+          result.removed++;
+          changed = true;
+        }
+        if (!(id in tombstones)) {
+          tombstones[id] = repoUpdatedAt || Date.now();
+          tombstonesChanged = true;
+        }
+      });
+      if (tombstonesChanged) {
+        this._saveDeletedRepoIds(tombstones);
+      }
+
+      // 3) Gộp notes: thêm id mới, chỉ ghi đè khi repo mới hơn local
+      if (Array.isArray(payload.notes)) {
+        payload.notes.forEach((item) => {
+          const repo = this._normalizeRepoNote(item);
+          if (!repo) return;
+          const localIdx = this.notes.findIndex((n) => n.id === repo.id);
+          if (localIdx === -1) {
+            // Local đã xóa id này sau phiên bản repo -> không cho hồi sinh
+            const ts = tombstones[repo.id];
+            if (typeof ts === 'number' && ts >= repo.updatedAt) return;
+            repo.category = this._resolveCategory(repo.category);
+            this.notes.push(repo);
+            result.added++;
+            changed = true;
+          } else {
+            const local = this.notes[localIdx];
+            if (repo.updatedAt > (local.updatedAt || 0)) {
+              repo.category = this._resolveCategory(repo.category);
+              if (!repo.createdAt) repo.createdAt = local.createdAt;
+              this.notes[localIdx] = repo;
+              result.updated++;
+              changed = true;
+            }
+          }
+        });
+      }
+
+      if (changed) {
+        if (catsChanged) this._saveCategories();
+        this._saveToStorage(this.notes);
+        this._syncCategories();
+        this._notify();
+      }
+      return result;
+    }
+
+    /* Xuất payload garden-notes.json chuẩn để chép đè vào repo.
+       Chỉ Admin. excludePrivateTag=true (mặc định) loại thẻ #private/#riengtu. */
+    buildRepoNotesPayload(options) {
+      if (!this._admin) return null;
+      const opts = options || {};
+      const excludePrivate = opts.excludePrivateTag !== false;
+      const PRIVATE_TAGS = ['private', '#private', 'riengtu', '#riengtu'];
+      const isPrivate = (n) =>
+        Array.isArray(n.tags) &&
+        n.tags.some((t) => PRIVATE_TAGS.includes(String(t).trim().toLowerCase()));
+
+      const notes = this.notes
+        .filter((n) => !(excludePrivate && isPrivate(n)))
+        .map((n) => JSON.parse(JSON.stringify(n)))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+      const tombstones = this._loadDeletedRepoIds();
+      const deletedNoteIds = Object.keys(tombstones)
+        .map((id) => ({ id, deletedAt: tombstones[id] }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+      return {
+        version: 1,
+        app: 'tnhan-garden',
+        updatedAt: Date.now(),
+        categories: [...this.categories].sort((a, b) => a.localeCompare(b)),
+        notes,
+        deletedNoteIds
+      };
     }
 
     duplicateNote(id) {

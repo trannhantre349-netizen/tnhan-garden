@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v16';
+const EXPECTED_CACHE = 'tnhan-garden-v17';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -653,7 +653,7 @@ const linkRender = await ev(`(() => {
   const c1 = document.getElementById('note-' + only.id);
   const c2 = document.getElementById('note-' + withCode.id);
   const a1 = c1 && c1.querySelector('.note-link-open');
-  const a2 = c2 && c2.querySelector('.code-link-row .note-link-open');
+  const a2 = c2 && c2.querySelector('.code-toolbar .note-link-open');
   out.onlyOk = !!(a1 && a1.getAttribute('href') === 'https://example.com/a' &&
                  a1.getAttribute('rel') === 'noopener noreferrer');
   out.codeOk = !!a2;
@@ -662,7 +662,7 @@ const linkRender = await ev(`(() => {
 })()`);
 report(linkRender.onlyOk === true && linkRender.noPreEmpty === true,
   'Thẻ chỉ có URL (không code) vẫn hiện nút "Mở liên kết", không render pre rỗng');
-report(linkRender.codeOk === true, 'Thẻ có code+URL: nút link nằm trong code-wrapper cạnh Sao chép');
+report(linkRender.codeOk === true, 'Thẻ có code+URL: nút link nằm trong code-toolbar cùng Sao chép (v17)');
 
 // 6e0. (v15) Mock crypto.subtle.digest trong trình duyệt test — KHÔNG sửa source.
 // digest chỉ trả hash "đúng" khi input kết thúc bằng ':dk-test-1234' (sentinel),
@@ -1013,6 +1013,135 @@ report(sideSearch.filtered > 0 && sideSearch.filtered < sideSearch.total,
 report(/Lọc: may in/.test(sideSearch.badge), 'Sidebar search: chip "Lọc:" hiện trên status-bar');
 report(sideSearch.restored === sideSearch.total && sideSearch.inputAfter === '',
   `Sidebar search: nút × xóa -> trả lại ${sideSearch.restored} thẻ`);
+
+// 6h. (v17) Đồng bộ qua ./data/garden-notes.json — merge/payload/tombstone
+const repoSync = await ev(`(async () => {
+  const S = window.GardenStore;
+  const out = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // File repo thật (rỗng) đã được fetch khi load -> merge trả 0 thay đổi êm
+  const res = await fetch('./data/garden-notes.json', { cache: 'no-store' });
+  out.fileOk = res.ok;
+  const payload0 = await res.json();
+  out.emptyMerge = S.mergeRepoNotes(payload0);
+
+  // 1) Máy mới: note id chưa có -> added
+  const noteA = { id: 'repo_test_a', title: 'Repo A', category: '', content: 'x', code: '', url: '', tags: [], pinned: false, createdAt: 1, updatedAt: 100 };
+  const r1 = S.mergeRepoNotes({ version: 1, app: 'tnhan-garden', updatedAt: 200, categories: ['Chủ Đề Repo'], notes: [noteA], deletedNoteIds: [] });
+  out.r1 = r1;
+  out.hasA = S.getAll().some((n) => n.id === 'repo_test_a');
+
+  // 2) Local mới hơn -> repo cũ không ghi đè
+  S.setAdminMode(true);
+  S.updateNote('repo_test_a', { title: 'Repo A local sửa' }); // updatedAt = now >> 200
+  const r2 = S.mergeRepoNotes({ version: 1, updatedAt: 200, notes: [{ ...noteA, title: 'Repo ghi đè' }], deletedNoteIds: [] });
+  out.r2 = r2;
+  out.localKept = S.getAll().find((n) => n.id === 'repo_test_a').title === 'Repo A local sửa';
+
+  // 3) Xóa -> tombstone; Undo (restoreNote) -> gỡ tombstone
+  S.deleteNote('repo_test_a');
+  const tombAfterDel = JSON.parse(localStorage.getItem('tnhan_garden_v1_deleted_repo_ids') || '{}');
+  out.tombAfterDel = !!tombAfterDel['repo_test_a'];
+  const idx = S.getAll().length;
+  S.restoreNote({ ...noteA, title: 'Repo A local sửa', updatedAt: Date.now() }, idx);
+  const tombAfterUndo = JSON.parse(localStorage.getItem('tnhan_garden_v1_deleted_repo_ids') || '{}');
+  out.tombAfterUndo = !('repo_test_a' in tombAfterUndo);
+
+  // 4) Xóa hẳn -> payload cũ không hồi sinh
+  S.deleteNote('repo_test_a');
+  const r3 = S.mergeRepoNotes({ version: 1, updatedAt: 200, notes: [noteA], deletedNoteIds: [] });
+  out.r3 = r3;
+  out.stillGone = !S.getAll().some((n) => n.id === 'repo_test_a');
+
+  // 5) deletedNoteIds của repo xóa đúng thẻ local cũ
+  const noteB = { id: 'repo_test_b', title: 'Repo B', category: '', content: '', code: '', url: '', tags: [], pinned: false, createdAt: 1, updatedAt: 50 };
+  S.mergeRepoNotes({ version: 1, updatedAt: 300, notes: [noteB], deletedNoteIds: [] });
+  const r4 = S.mergeRepoNotes({ version: 1, updatedAt: 400, notes: [], deletedNoteIds: ['repo_test_b'] });
+  out.r4 = r4;
+  out.bGone = !S.getAll().some((n) => n.id === 'repo_test_b');
+
+  // 6) buildRepoNotesPayload: loại #private/#riengtu, sắp xếp id, admin-gated
+  S.addNote({ title: 'P', category: '', content: '', code: '', tags: ['#private'], pinned: false, url: '' });
+  S.addNote({ title: 'R', category: '', content: '', code: '', tags: ['riengtu'], pinned: false, url: '' });
+  S.addNote({ title: 'N', category: '', content: '', code: '', tags: ['ok'], pinned: false, url: '' });
+  const payload = S.buildRepoNotesPayload({ excludePrivateTag: true });
+  const titles = payload.notes.map((n) => n.title);
+  const ids = payload.notes.map((n) => String(n.id));
+  const sorted = ids.every((v, i) => i === 0 || String(ids[i - 1]).localeCompare(v) <= 0);
+  out.payload = {
+    app: payload.app, version: payload.version,
+    noP: !titles.includes('P'), noR: !titles.includes('R'), hasN: titles.includes('N'),
+    sorted, hasTomb: Array.isArray(payload.deletedNoteIds),
+    guestNull: (() => { S.setAdminMode(false); const g = S.buildRepoNotesPayload(); S.setAdminMode(true); return g === null; })()
+  };
+  // dọn thẻ test
+  S.getAll().filter((n) => ['P', 'R', 'N'].includes(n.title) || n.id.startsWith('repo_test_'))
+    .forEach((n) => S.deleteNote(n.id));
+  S.setAdminMode(false);
+  await sleep(200);
+  return out;
+})()`);
+report(repoSync.fileOk === true, 'v17: fetch ./data/garden-notes.json OK (file repo tồn tại)');
+report(repoSync.emptyMerge.added === 0 && repoSync.emptyMerge.updated === 0 && repoSync.emptyMerge.removed === 0,
+  'v17: file rỗng merge -> 0 thay đổi');
+report(repoSync.r1.added === 1 && repoSync.hasA === true, 'v17: merge thêm thẻ mới từ repo (added=1)');
+report(repoSync.localKept === true, 'v17: local updatedAt mới hơn -> giữ bản local');
+report(repoSync.tombAfterDel === true && repoSync.tombAfterUndo === true,
+  'v17: xóa ghi tombstone, Hoàn tác gỡ tombstone');
+report(repoSync.stillGone === true, 'v17: đã xóa hẳn -> payload cũ không hồi sinh thẻ');
+report(repoSync.bGone === true, 'v17: deletedNoteIds của repo xóa đúng thẻ local');
+report(repoSync.payload.app === 'tnhan-garden' && repoSync.payload.version === 1 &&
+       repoSync.payload.noP === true && repoSync.payload.noR === true && repoSync.payload.hasN === true,
+  'v17: buildRepoNotesPayload loại #private/#riengtu, giữ thẻ thường');
+report(repoSync.payload.sorted === true && repoSync.payload.hasTomb === true,
+  'v17: payload sắp xếp theo id + có deletedNoteIds');
+report(repoSync.payload.guestNull === true, 'v17: Khách gọi buildRepoNotesPayload -> null (admin-gated)');
+
+// 6i. (v17) Nút Sao chép nằm TRÊN <pre>, không đè vùng cuộn — thẻ chính + Reader Mode
+const copyBtnPos = await ev(`(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const card = document.querySelector('.note-card .code-wrapper');
+  if (!card) return { cardFound: false };
+  const btn = card.querySelector('.btn-copy');
+  const pre = card.querySelector('pre');
+  const br = btn.getBoundingClientRect();
+  const pr = pre.getBoundingClientRect();
+  const cardOk = br.bottom <= pr.top + 1 && br.right <= pr.right + 1;
+  // Mở Reader Mode của thẻ đầu có code
+  const cardEl = card.closest('.note-card');
+  const readBtn = cardEl && cardEl.querySelector('.btn-read');
+  let readerOk = null;
+  if (readBtn) {
+    readBtn.click();
+    await sleep(300);
+    const rd = document.querySelector('#reader-dialog .code-wrapper');
+    if (rd) {
+      const rb = rd.querySelector('.btn-copy').getBoundingClientRect();
+      const rp = rd.querySelector('pre').getBoundingClientRect();
+      readerOk = rb.bottom <= rp.top + 1;
+    }
+    document.getElementById('btn-close-reader')?.click();
+    await sleep(150);
+  }
+  return { cardFound: true, cardOk, readerOk, gap: pr.top - br.bottom };
+})()`);
+report(copyBtnPos.cardFound === true && copyBtnPos.cardOk === true,
+  `v17: nút Sao chép nằm trên <pre> (gap=${copyBtnPos.gap !== undefined ? copyBtnPos.gap.toFixed(1) : '?'}px)`);
+if (copyBtnPos.readerOk !== null) {
+  report(copyBtnPos.readerOk === true, 'v17: Reader Mode cũng có nút Sao chép trên <pre>');
+}
+
+// 6j. (v17) Viewport 1366×768: không tràn ngang
+await cdp.send('Emulation.setDeviceMetricsOverride', {
+  width: 1366, height: 768, deviceScaleFactor: 1, mobile: false
+});
+await new Promise((r) => setTimeout(r, 400));
+const w1366 = await ev(`(() => ({
+  docScroll: document.documentElement.scrollWidth,
+  winW: window.innerWidth
+}))()`);
+report(w1366.docScroll <= 1366, `v17: 1366×768 không tràn ngang (scrollWidth=${w1366.docScroll})`);
 
 // Trở lại viewport mobile cho phần kiểm lỗi cuối
 await cdp.send('Emulation.setDeviceMetricsOverride', {

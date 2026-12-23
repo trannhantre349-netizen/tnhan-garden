@@ -741,7 +741,7 @@ a {
 
 .code-wrapper pre {
   margin: 0;
-  padding: 14px 96px 14px 12px;
+  padding: 12px; /* v17: trả lại chiều ngang đọc lệnh (nút đã ra toolbar) */
   max-height: 260px;
   overflow-x: auto;
   overflow-y: auto;
@@ -753,6 +753,17 @@ a {
   color: #38bdf8;
 }
 
+/* v17: thanh nút phía trên <pre> — tách khỏi vùng cuộn */
+.code-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg-code);
+  border-bottom: 1px solid var(--border-color);
+}
+
 .code-wrapper code {
   font-family: inherit;
   white-space: pre-wrap;
@@ -760,13 +771,10 @@ a {
 }
 
 .btn-copy {
-  position: absolute;
-  top: 6px;
-  right: 18px; /* v16: né thanh cuộn dọc của <pre> khi max-height kích hoạt */
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   font-size: 0.72rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
@@ -1192,6 +1200,18 @@ dialog::backdrop {
 .backup-desc {
   font-size: 0.82rem;
   color: var(--text-muted);
+}
+
+/* v17: khung đồng bộ file repo trong dialog Sao lưu */
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.backup-hint {
+  font-size: 0.78rem;
 }
 
 /* File input ẩn cho nhập JSON */

@@ -64,8 +64,25 @@ if (!assetsMatch) {
 
 /* 3b. CACHE_NAME phải là bản mới nhất */
 const cacheMatch = swSrc.match(/CACHE_NAME\s*=\s*'([^']+)'/);
-report(cacheMatch !== null && cacheMatch[1] === 'tnhan-garden-v16',
-  `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : '(không tìm thấy)'} (mong đợi tnhan-garden-v16)`);
+report(cacheMatch !== null && cacheMatch[1] === 'tnhan-garden-v17',
+  `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : '(không tìm thấy)'} (mong đợi tnhan-garden-v17)`);
+
+/* 3c. data/garden-notes.json tồn tại, JSON hợp lệ, đúng schema rỗng */
+const repoDataAbs = path.join(ROOT, 'data', 'garden-notes.json');
+try {
+  const repoData = JSON.parse(fs.readFileSync(repoDataAbs, 'utf8'));
+  const ok =
+    repoData.app === 'tnhan-garden' &&
+    repoData.version === 1 &&
+    Array.isArray(repoData.categories) &&
+    Array.isArray(repoData.notes) &&
+    Array.isArray(repoData.deletedNoteIds);
+  report(ok, 'data/garden-notes.json JSON hợp lệ (schema v1)');
+} catch (err) {
+  report(false, `data/garden-notes.json: ${err.message}`);
+}
+report(fs.existsSync(path.join(ROOT, 'README.md')), 'README.md tồn tại');
+report(swSrc.includes("'./data/garden-notes.json'"), 'service-worker ASSETS chứa ./data/garden-notes.json');
 
 /* 4. Quét CSP / XSS / zero-CDN trên mã nguồn */
 const scanFiles = [
@@ -114,7 +131,7 @@ for (const rel of scanFiles) {
 /* 5. Kiểm tra CSP meta trong index.html */
 try {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const hasCsp = /Content-Security-Policy/.test(html) && /default-src\s+'self'/.test(html) && /script-src\s+'self'/.test(html);
+  const hasCsp = /Content-Security-Policy/.test(html) && /default-src\s+'self'/.test(html) && /script-src\s+'self'/.test(html) && /connect-src\s+'self'/.test(html);
   report(hasCsp, 'index.html có CSP chặt (default-src/script-src self)');
 } catch (err) {
   report(false, `Đọc index.html: ${err.message}`);
