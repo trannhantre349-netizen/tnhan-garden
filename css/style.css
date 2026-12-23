@@ -52,9 +52,12 @@
   --transition-fast: 0.15s ease;
   --transition-normal: 0.25s ease;
 
-  /* v13: Khung trang chung — mọi section căn giữa thẳng hàng 2 mép */
-  --page-max: 1180px;
+  /* v13/v16: Khung trang chung — mọi section căn giữa thẳng hàng 2 mép.
+     v16: mở rộng để tận dụng desktop rộng + sidebar trái */
+  --page-max: 1480px;
   --page-pad: 20px;
+  --header-h: 62px;
+  --sidebar-w: 260px;
 }
 
 /* Chế độ Sáng (Khi bật lớp .theme-light hoặc theo hệ thống) */
@@ -313,7 +316,50 @@ a {
 .filter-nav {
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
-  padding: 8px var(--page-pad);
+  padding: 0;
+}
+
+/* v16: Khung layout 2 cột trên Desktop, 1 cột trên Mobile */
+.app-layout {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 14px var(--page-pad) 0;
+}
+
+/* Ô lọc nhanh trong sidebar/filter-nav */
+.sidebar-search {
+  position: relative;
+  padding: 10px 0 8px;
+}
+.sidebar-search .form-control {
+  width: 100%;
+  padding-right: 30px;
+}
+/* Ẩn nút × native của input[type=search] để dùng nút clear tùy chỉnh */
+.sidebar-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.sidebar-search-clear {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sidebar-search-clear:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
 }
 
 .filter-scroll-wrapper {
@@ -373,13 +419,107 @@ a {
   color: #ffffff;
 }
 
+/* v16: tên chủ đề trong pill — cho phép xuống dòng, không cắt giữa chừng */
+.filter-pill .pill-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* v16: dấu phân cách giữa mục cố định và chủ đề động (chỉ Desktop sidebar) */
+.filter-divider {
+  display: none;
+}
+
+/* ==========================================================================
+   v16 - Desktop >=1024px: Sidebar trái sticky + lưới 2 cột
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .app-layout {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+    padding-top: 16px;
+  }
+
+  /* Sidebar: sticky, cuộn dọc trong viewport */
+  .filter-nav {
+    position: sticky;
+    top: calc(var(--header-h) + 16px);
+    max-height: calc(100vh - var(--header-h) - 32px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 12px 10px;
+    scrollbar-width: thin;
+  }
+
+  .sidebar-search {
+    padding: 2px 2px 10px;
+  }
+
+  /* Danh sách chủ đề xếp dọc full-width */
+  .filter-scroll-wrapper {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    overflow: visible;
+    gap: 6px;
+  }
+
+  .filter-pill {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+    white-space: normal;
+    padding: 8px 12px;
+  }
+
+  .filter-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 4px 2px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .filter-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  /* Cột phải: bỏ max-width/padding cũ, dùng hết chiều rộng còn lại */
+  .main-container {
+    width: 100%;
+    max-width: none;
+    padding-inline: 0;
+    padding-bottom: 40px;
+  }
+
+  /* status-bar 1 hàng gọn trên Desktop */
+  .status-bar {
+    gap: 12px;
+  }
+}
+
 /* ==========================================================================
    Khung nội dung chính & Thanh trạng thái
    ========================================================================== */
 .main-container {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 14px var(--page-pad) 60px;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 60px;
 }
 
 .status-bar {
@@ -398,6 +538,15 @@ a {
   gap: 8px;
   min-width: 0;
   flex-wrap: wrap;
+}
+
+/* v16: nhóm điều khiển bên phải status-bar (sort + Chọn nhiều) */
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .status-info {
@@ -446,7 +595,8 @@ a {
   }
 }
 
-@media (min-width: 1024px) {
+/* v16: 3 cột chỉ trên màn đủ rộng (sidebar chiếm 260px bên trái) */
+@media (min-width: 1440px) {
   .notes-grid {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -595,6 +745,7 @@ a {
   max-height: 260px;
   overflow-x: auto;
   overflow-y: auto;
+  scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
   font-family: var(--font-mono);
   font-size: 0.82rem;
@@ -611,7 +762,7 @@ a {
 .btn-copy {
   position: absolute;
   top: 6px;
-  right: 6px;
+  right: 18px; /* v16: né thanh cuộn dọc của <pre> khi max-height kích hoạt */
   display: inline-flex;
   align-items: center;
   gap: 4px;

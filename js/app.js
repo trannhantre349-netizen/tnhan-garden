@@ -21,6 +21,8 @@
   let statusInfoEl;
   let statusFilterBadgeWrapEl;
   let sortSelectEl;
+  let sidebarSearchInput;
+  let sidebarSearchClear;
   let toastContainerEl;
 
   // Dialogs
@@ -355,7 +357,21 @@
   }
 
   /* ==========================================================================
-     Hiển thị thanh lọc chủ đề (Category Filter Bar)
+     Bộ lọc từ khóa thống nhất (sidebar search + modal Ctrl+K + chip xóa)
+     ========================================================================== */
+  function setSearchQuery(query) {
+    activeSearchQuery = query || '';
+    if (sidebarSearchInput && sidebarSearchInput.value !== activeSearchQuery) {
+      sidebarSearchInput.value = activeSearchQuery;
+    }
+    if (sidebarSearchClear) {
+      sidebarSearchClear.classList.toggle('hidden', !activeSearchQuery);
+    }
+    renderNotes();
+  }
+
+  /* ==========================================================================
+     Hiển thị thanh lọc chủ đề (Category Filter Bar / Sidebar)
      ========================================================================== */
   function renderFilterBar() {
     while (categoryFilterListEl.firstChild) {
@@ -371,12 +387,24 @@
       currentCategory = 'Tất cả';
     }
 
+    const dynamicCats = window.GardenStore.getCategories();
     categories.forEach((cat) => {
+      // v16: dấu phân cách trước nhóm chủ đề động đầu tiên (hiện trên Desktop sidebar)
+      if (dynamicCats.length > 0 && cat === dynamicCats[0]) {
+        const divider = document.createElement('div');
+        divider.className = 'filter-divider';
+        const dividerLabel = document.createElement('span');
+        dividerLabel.textContent = 'Chủ đề';
+        divider.appendChild(dividerLabel);
+        categoryFilterListEl.appendChild(divider);
+      }
+
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = 'filter-pill' + (cat === currentCategory ? ' active' : '');
 
       const nameSpan = document.createElement('span');
+      nameSpan.className = 'pill-name';
       nameSpan.textContent = cat;
 
       const countSpan = document.createElement('span');
@@ -759,8 +787,7 @@
       clearBtn.textContent = '✕';
       clearBtn.title = 'Hủy bộ lọc tìm kiếm';
       clearBtn.addEventListener('click', () => {
-        activeSearchQuery = '';
-        renderNotes();
+        setSearchQuery('');
       });
 
       badge.appendChild(textSpan);
@@ -1840,6 +1867,8 @@
     statusInfoEl = document.getElementById('status-info');
     statusFilterBadgeWrapEl = document.getElementById('status-filter-badge-wrap');
     sortSelectEl = document.getElementById('sort-select');
+    sidebarSearchInput = document.getElementById('sidebar-search-input');
+    sidebarSearchClear = document.getElementById('sidebar-search-clear');
     toastContainerEl = document.getElementById('toast-container');
 
     // Dialogs
@@ -1931,7 +1960,7 @@
           currentCategory = note.category;
           renderFilterBar();
         }
-        activeSearchQuery = '';
+        setSearchQuery('');
         activeTagFilter = '';
         renderNotes();
 
@@ -1959,6 +1988,27 @@
       sortSelectEl.addEventListener('change', () => {
         sortMode = sortSelectEl.value || 'newest';
         renderNotes();
+      });
+    }
+
+    // v16: Ô lọc nhanh sidebar — lọc tức thời, không phân biệt dấu (store lo)
+    if (sidebarSearchInput) {
+      sidebarSearchInput.addEventListener('input', () => {
+        setSearchQuery(sidebarSearchInput.value);
+      });
+      sidebarSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setSearchQuery('');
+          sidebarSearchInput.blur();
+        }
+      });
+    }
+    if (sidebarSearchClear) {
+      sidebarSearchClear.addEventListener('click', () => {
+        setSearchQuery('');
+        sidebarSearchInput.focus();
       });
     }
 

@@ -112,8 +112,15 @@
     </div>
   </nav>
 
-  <!-- Thanh lọc chủ đề cuộn ngang mượt trên mobile -->
+  <!-- v16: Layout 2 cột trên Desktop (Sidebar trái + nội dung) -->
+  <div class="app-layout">
+  <!-- Thanh lọc chủ đề: sidebar dọc trên Desktop, cuộn ngang trên Mobile -->
   <nav class="filter-nav" aria-label="Bộ lọc chủ đề">
+    <!-- Ô lọc nhanh trực tiếp (tìm không dấu, hoạt động mọi kích thước màn hình) -->
+    <div class="sidebar-search">
+      <input type="search" id="sidebar-search-input" class="form-control" placeholder="Lọc nhanh mẹo, lệnh, #tag..." autocomplete="off" spellcheck="false" aria-label="Lọc nhanh ghi chú">
+      <button type="button" id="sidebar-search-clear" class="sidebar-search-clear hidden" aria-label="Xóa từ khóa lọc">×</button>
+    </div>
     <div class="filter-scroll-wrapper" id="category-filter-list">
       <!-- Dynamic Category Pills Rendered by JS -->
     </div>
@@ -124,6 +131,9 @@
     <div class="status-bar">
       <div class="status-left">
         <div id="status-info" class="status-info">Đang hiển thị toàn bộ thẻ</div>
+        <div id="status-filter-badge-wrap"></div>
+      </div>
+      <div class="status-right">
         <select id="sort-select" class="form-control sort-select" aria-label="Sắp xếp thẻ ghi chú">
           <option value="newest" selected>Mới nhất</option>
           <option value="oldest">Cũ nhất</option>
@@ -132,7 +142,6 @@
         <!-- Nút bật/tắt Chọn nhiều (chỉ Admin) -->
         <button type="button" id="btn-bulk-toggle" class="btn-secondary bulk-toggle hidden" aria-label="Chọn nhiều thẻ">Chọn nhiều</button>
       </div>
-      <div id="status-filter-badge-wrap"></div>
     </div>
 
     <!-- Thanh thao tác hàng loạt (chỉ hiện khi Admin bật Chọn nhiều) -->
@@ -159,6 +168,7 @@
       <button type="button" id="btn-empty-add" class="btn-primary hidden">Thêm mẹo mới</button>
     </div>
   </main>
+  </div><!-- /.app-layout -->
 
   <!-- Liên kết chéo hệ sinh thái TNhan (GitHub Pages) -->
   <footer class="app-footer">

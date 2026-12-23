@@ -15,7 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), `tnhan-garden-test-${process.pid}`);
 const PROFILE_DIR = path.join(TMP_DIR, 'profile');
 // Dọn luôn thư mục tạm cố định của các phiên bản test cũ
 try { fs.rmSync(path.join(os.tmpdir(), 'tnhan-garden-test'), { recursive: true, force: true }); } catch (_) { /* ignore */ }
-const EXPECTED_CACHE = 'tnhan-garden-v15';
+const EXPECTED_CACHE = 'tnhan-garden-v16';
 const VIEWPORT = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 let failures = 0;
@@ -922,6 +922,103 @@ await ev(`(() => {
   window.GardenStore.getAll().forEach((n) => { if (titles.includes(n.title)) window.GardenStore.deleteNote(n.id); });
   window.GardenStore.setAdminMode(false);
 })()`);
+
+// 6g. (v16) Desktop 1440×900: Sidebar trái + layout 2 cột
+await cdp.send('Emulation.setDeviceMetricsOverride', {
+  width: 1440, height: 900, deviceScaleFactor: 1, mobile: false
+});
+await new Promise((r) => setTimeout(r, 400));
+
+const deskLayout = await ev(`(() => {
+  const nav = document.querySelector('.filter-nav');
+  const main = document.querySelector('.main-container');
+  const nr = nav.getBoundingClientRect();
+  const mr = main.getBoundingClientRect();
+  const pills = [...document.querySelectorAll('.filter-pill')];
+  const pillFit = pills.every((p) => p.scrollWidth <= p.clientWidth + 2);
+  const info = document.getElementById('status-info').getBoundingClientRect();
+  const sort = document.getElementById('sort-select').getBoundingClientRect();
+  const infoCenter = info.top + info.height / 2;
+  const sortCenter = sort.top + sort.height / 2;
+  return {
+    sidebarRight: nr.right,
+    mainLeft: mr.left,
+    pillCount: pills.length,
+    pillFit,
+    pillBad: pills.filter((p) => p.scrollWidth > p.clientWidth + 2).map((p) => p.textContent.trim()),
+    // "Cùng hàng" = tâm dọc lệch nhau rất ít (2 phần tử cao khác nhau)
+    sameRow: Math.abs(infoCenter - sortCenter) < 8,
+    centerDiff: Math.abs(infoCenter - sortCenter),
+    sortWidth: sort.width,
+    docScroll: document.documentElement.scrollWidth,
+    hasDivider: !!document.querySelector('.filter-divider'),
+    searchVisible: !!document.getElementById('sidebar-search-input')
+  };
+})()`);
+report(deskLayout.sidebarRight <= deskLayout.mainLeft + 4,
+  `Desktop: sidebar trái của main (sidebarRight=${Math.round(deskLayout.sidebarRight)} <= mainLeft=${Math.round(deskLayout.mainLeft)})`);
+report(deskLayout.pillFit === true && deskLayout.pillBad.length === 0,
+  `Desktop: ${deskLayout.pillCount} pill chủ đề hiển thị trọn không cắt chữ`);
+report(deskLayout.hasDivider === true && deskLayout.searchVisible === true,
+  'Desktop: sidebar có ô tìm kiếm nhanh + dấu phân cách chủ đề');
+report(deskLayout.sameRow === true && deskLayout.sortWidth < 260,
+  `Desktop: status-bar 1 hàng (centerDiff=${deskLayout.centerDiff ? deskLayout.centerDiff.toFixed(1) : '?'}px, sortWidth=${Math.round(deskLayout.sortWidth)}px)`);
+report(deskLayout.docScroll <= 1440, `Desktop 1440: không tràn ngang (scrollWidth=${deskLayout.docScroll})`);
+
+// Chủ đề tên dài -> vẫn trọn vẹn, không tràn trang
+const longCat = await ev(`(async () => {
+  window.GardenStore.setAdminMode(true);
+  const ok = window.GardenStore.addCategory('Mail & Outlook Công Việc');
+  await new Promise((r) => setTimeout(r, 250));
+  const pill = [...document.querySelectorAll('.filter-pill')].find((p) => p.textContent.includes('Mail & Outlook'));
+  const res = {
+    added: ok,
+    pillFound: !!pill,
+    pillFit: pill ? pill.scrollWidth <= pill.clientWidth + 2 : false,
+    pillText: pill ? pill.querySelector('.pill-name').textContent : '',
+    docScroll: document.documentElement.scrollWidth
+  };
+  window.GardenStore.setAdminMode(false);
+  return res;
+})()`);
+report(longCat.added === true && longCat.pillFound === true && longCat.pillFit === true &&
+       longCat.pillText === 'Mail & Outlook Công Việc' && longCat.docScroll <= 1440,
+  `Desktop: chủ đề dài "${longCat.pillText}" hiển thị trọn vẹn (scrollWidth=${longCat.docScroll})`);
+// Dọn chủ đề test (chuyển thẻ về chủ đề khác, không mất dữ liệu)
+await ev(`(() => {
+  window.GardenStore.setAdminMode(true);
+  window.GardenStore.deleteCategory('Mail & Outlook Công Việc');
+  window.GardenStore.setAdminMode(false);
+})()`);
+
+// Ô lọc nhanh sidebar: gõ không dấu -> lọc giảm, xóa -> trở lại
+const sideSearch = await ev(`(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const input = document.getElementById('sidebar-search-input');
+  const total = document.querySelectorAll('.note-card').length;
+  input.value = 'may in';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(250);
+  const filtered = document.querySelectorAll('.note-card').length;
+  const badge = document.getElementById('status-filter-badge-wrap').textContent;
+  // Xóa bằng nút ×
+  document.getElementById('sidebar-search-clear').click();
+  await sleep(250);
+  const restored = document.querySelectorAll('.note-card').length;
+  const inputAfter = input.value;
+  return { total, filtered, badge, restored, inputAfter };
+})()`);
+report(sideSearch.filtered > 0 && sideSearch.filtered < sideSearch.total,
+  `Sidebar search "may in": ${sideSearch.total} -> ${sideSearch.filtered} thẻ`);
+report(/Lọc: may in/.test(sideSearch.badge), 'Sidebar search: chip "Lọc:" hiện trên status-bar');
+report(sideSearch.restored === sideSearch.total && sideSearch.inputAfter === '',
+  `Sidebar search: nút × xóa -> trả lại ${sideSearch.restored} thẻ`);
+
+// Trở lại viewport mobile cho phần kiểm lỗi cuối
+await cdp.send('Emulation.setDeviceMetricsOverride', {
+  width: 390, height: 844, deviceScaleFactor: 2, mobile: true
+});
+await new Promise((r) => setTimeout(r, 300));
 
 // 7. Không lỗi console / CSP / network
 await new Promise((r) => setTimeout(r, 800));
